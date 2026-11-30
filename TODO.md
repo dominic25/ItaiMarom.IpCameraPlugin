@@ -46,7 +46,7 @@ items.
   the widget's default short-press action still only knows the widget, not the cell, so a custom flow
   cannot tell cells apart.
 
-- [ ] **Camera health page**
+- [ ] **Camera health page** (issue #2)
   Add an integration page that lists every camera with its state, source type, resolution, last frame
   age, last error and a Test or Retry button. Implemented as a Cameras page with a one-second refresh
   and a Retry button per camera, but removed from the UI for now: Macro Deck renders integration pages
@@ -94,7 +94,7 @@ items.
 
 ## Later
 
-- [ ] **Crop panning inside a filled frame** (blocked on Macro Deck)
+- [ ] **Crop panning inside a filled frame** (blocked on Macro Deck) (issue #3)
   `UiVideoStream` crops inside its own element for `Cover`, so a `UiTransform` around it can only move
   the already-cropped picture. Panning cannot reveal the part of the frame the video component hid. A
   movable crop rectangle needs `Zoom` and `OffsetX`/`OffsetY` on the video component itself, the way
@@ -131,7 +131,7 @@ items.
 
 ## Future
 
-- [ ] **HLS transport**
+- [ ] **HLS transport** (issue #4)
   Serve HLS alongside MJPEG, offering it first on clients that play it natively. Requires an ffmpeg HLS
   packager, a loopback segment server, cleanup, and the same session lifecycle as the MJPEG relay.
   Only worth it for smoother playback on iPhones; MJPEG works everywhere.
@@ -166,7 +166,7 @@ items.
   1.006 instead of the squeezed 0.75, and the same stream rendered on a live deck tile in the Camera test
   profile at **1.0046** (434x432 px) — so the fix holds all the way to the widget.
 
-- [ ] **Check the ffmpeg build before trusting an RTSP report**
+- [ ] **Check the ffmpeg build before trusting an RTSP report** (issue #5)
   The gyan 9.1 build hung on a VLC-hosted UDP RTSP stream where the 9.0.1 build delivered frames, so a
   user on a very new ffmpeg can see "offline" for a camera that is fine. Ask a reporter for
   `ffmpeg -version` before chasing the pipeline.
@@ -179,18 +179,18 @@ items.
   gave 1280x960 with a 0.750 marker, a forced 16:9 gave 1280x720 with 1.000. A snapshot camera is refused
   the setting, because every poll would need its own ffmpeg run.
 
-- [ ] **An aspect override for a snapshot camera**
+- [ ] **An aspect override for a snapshot camera** (issue #6)
   The one kind left out: each poll is a single finished JPEG, so correcting it means an ffmpeg run per
   frame. A pipe-fed filter (`-f image2pipe`) would hold one process per camera; decide whether that cost
   is worth it, or point the user at the camera's MJPEG URL.
 
-- [ ] **A reliable PTZ step, and presets**
+- [ ] **A reliable PTZ step, and presets** (issue #7)
   A Store user reports the movement arrows are unreliable on Amcrest, and that only the presets they set
   in the native app are reliable. A move is `ContinuousMove` plus a timed `Stop`, which depends on the
   camera honouring the stop. Use `RelativeMove` for one discrete step, and add `GetPresets` with a
   *Go to preset* action and optional preset buttons on a tile.
 
-- [ ] **Camera controls for vendor APIs**
+- [ ] **Camera controls for vendor APIs** (issue #8)
   Add per-camera control beyond ONVIF and Xiaomi:
 
   - **Vendor APIs.** Hikvision ISAPI, Axis VAPIX, Dahua CGI and Reolink have PTZ and IR endpoints; add
