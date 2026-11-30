@@ -158,6 +158,18 @@ items.
   640x480 [SAR 4:3 DAR 16:9] source: the old arguments produced 640x480, the new ones 640x360.
   Not covered: the same squeeze on a snapshot or MJPEG URL, which arrives as finished JPEGs.
 
+- [x] **MJPEG frames from full-range pixels**
+  A deck test against a real anamorphic RTSP stream showed the picture arriving and nothing reaching the
+  tile: ffmpeg 9 refuses limited-range YUV in its mjpeg encoder ("Non full-range YUV is non-standard")
+  and then writes no frame, which surfaced as an offline camera. The arguments now ask swscale for
+  `yuvj420p`, and a test pins it. Measured through those arguments: 1280x720 with a square marker at
+  1.006 instead of the squeezed 0.75.
+
+- [ ] **Check the ffmpeg build before trusting an RTSP report**
+  The gyan 9.1 build hung on a VLC-hosted UDP RTSP stream where the 9.0.1 build delivered frames, so a
+  user on a very new ffmpeg can see "offline" for a camera that is fine. Ask a reporter for
+  `ffmpeg -version` before chasing the pipeline.
+
 - [ ] **An aspect override for JPEG sources**
   Offer Auto, 16:9, 4:3 and 1:1 per camera for a snapshot or MJPEG camera whose frames are anamorphic.
   Needs an ffmpeg-backed frame source for those kinds, since a finished JPEG can only be re-framed by
