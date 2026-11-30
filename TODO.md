@@ -163,7 +163,8 @@ items.
   tile: ffmpeg 9 refuses limited-range YUV in its mjpeg encoder ("Non full-range YUV is non-standard")
   and then writes no frame, which surfaced as an offline camera. The arguments now ask swscale for
   `yuvj420p`, and a test pins it. Measured through those arguments: 1280x720 with a square marker at
-  1.006 instead of the squeezed 0.75.
+  1.006 instead of the squeezed 0.75, and the same stream rendered on a live deck tile in the Camera test
+  profile at **1.0046** (434x432 px) — so the fix holds all the way to the widget.
 
 - [ ] **Check the ffmpeg build before trusting an RTSP report**
   The gyan 9.1 build hung on a VLC-hosted UDP RTSP stream where the 9.0.1 build delivered frames, so a
