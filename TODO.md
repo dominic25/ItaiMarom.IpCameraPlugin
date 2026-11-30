@@ -201,3 +201,26 @@ items.
 
   Shape the remaining controls as actions and optionally a d-pad widget. Keep every control opt-in,
   store credentials as secrets, and make the plugin work unchanged for cameras that only stream.
+
+- [ ] **Camera state as a variable** (issue #9)
+  Expose each camera's `online`, last frame age, resolution and frame rate as Macro Deck variables, so a
+  user can draw a warning, run an automation or switch folders without a widget on screen. Name a variable
+  off the stable entry id rather than the title, which the user renames, and update at most once a second
+  without spamming the host while nobody is watching.
+
+- [ ] **Keep the last good frame when the stream drops, as a toggle** (issue #10)
+  Show the last delivered frame with its age instead of the offline card, so a dropped stream reads as
+  stale rather than broken. It is a setting on the widget, the wall and the modal session, and the age has
+  to stay visible: the picture is old and must never look live. A camera that never delivered a frame
+  still shows the offline card.
+
+- [ ] **Camera events on the tile** (issue #11, exploratory)
+  Subscribe to the ONVIF event service per camera that has control, debounce motion and IR, and map them to
+  a button state or a variable so a tile reacts instead of only showing a picture. Opt-in, because a
+  subscription keeps a socket busy and some firmware dislikes hard polling. Design waits on checking real
+  camera dialects.
+
+- [ ] **A cycling tile** (issue #12)
+  One tile that rotates through several cameras every few seconds, for a dashboard with room for a tile but
+  not a wall. The wall view already proves more than one camera in a view; this adds a camera list and a
+  dwell time, opens only the camera on screen, and keeps the overlay and arrows consistent with it.
