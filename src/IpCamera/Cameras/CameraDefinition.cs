@@ -9,6 +9,19 @@ internal enum CameraSourceKind
 	Rtsp
 }
 
+/// <summary>
+/// The picture shape a camera is meant to show. <see cref="Auto"/> trusts the stream's own metadata;
+/// a forced value corrects a camera that sends no pixel aspect, or sends one that is wrong, and is the
+/// only way to unsqueeze a stream whose frames carry no shape hint at all.
+/// </summary>
+internal enum CameraAspect
+{
+	Auto,
+	SixteenNine,
+	FourThree,
+	OneOne
+}
+
 /// <summary>How a camera is controlled, separate from how its video is fetched.</summary>
 internal enum CameraControlKind
 {
@@ -37,7 +50,7 @@ internal sealed record CameraDefinition(
 	int MaxWidth,
 	string RtspTransport)
 {
-	public bool NeedsFfmpeg => Kind == CameraSourceKind.Rtsp;
+	public bool NeedsFfmpeg => Kind == CameraSourceKind.Rtsp || Aspect != CameraAspect.Auto;
 
 	/// <summary>How control actions talk to this camera. Video settings never depend on it.</summary>
 	public CameraControlKind Control { get; init; } = CameraControlKind.Onvif;
@@ -47,6 +60,9 @@ internal sealed record CameraDefinition(
 
 	/// <summary>The Xiaomi device token. Never log it, never write it to a widget.</summary>
 	public string? ControlToken { get; init; }
+
+	/// <summary>A shape the user forced for a stream that does not describe its own picture.</summary>
+	public CameraAspect Aspect { get; init; } = CameraAspect.Auto;
 
 	/// <summary>
 	/// The frame size the setup probe saw. The video stream provider reports it before the first live
@@ -112,6 +128,7 @@ internal sealed record CameraDefinition(
 			Control = control,
 			ControlHost = NullIfEmpty(Read(values, CameraSettings.ControlHostKey)),
 			ControlToken = NullIfEmpty(controlToken),
+			Aspect = ReadAspect(Read(values, CameraSettings.AspectKey)),
 			StreamWidth = ReadDimension(values, CameraSettings.StreamWidthKey),
 			StreamHeight = ReadDimension(values, CameraSettings.StreamHeightKey)
 		};
@@ -164,6 +181,42 @@ internal sealed record CameraDefinition(
 		}
 	}
 
+	/// <summary>Reads the stored shape. Anything unrecognised means Auto, so an old entry still loads.</summary>
+	public static CameraAspect ReadAspect(string? value)
+	{
+		return value switch
+		{
+			"16:9" => CameraAspect.SixteenNine,
+			"4:3" => CameraAspect.FourThree,
+			"1:1" => CameraAspect.OneOne,
+			_ => CameraAspect.Auto
+		};
+	}
+
+	/// <summary>The height a width takes at a forced shape, made even the way the ffmpeg filter does.</summary>
+	public static int HeightForAspect(CameraAspect aspect, int width)
+	{
+		var height = aspect switch
+		{
+			CameraAspect.SixteenNine => width * 9 / 16,
+			CameraAspect.FourThree => width * 3 / 4,
+			_ => width
+		};
+
+		return Math.Max(2, height + (height % 2));
+	}
+
+	public static string ToWireValue(CameraAspect aspect)
+	{
+		return aspect switch
+		{
+			CameraAspect.SixteenNine => "16:9",
+			CameraAspect.FourThree => "4:3",
+			CameraAspect.OneOne => "1:1",
+			_ => "auto"
+		};
+	}
+
 	public static string ToWireValue(CameraSourceKind kind)
 	{
 		return kind switch
@@ -211,6 +264,7 @@ internal static class CameraSettings
 	public const string StreamWidthKey = "streamWidth";
 	public const string StreamHeightKey = "streamHeight";
 	public const string RtspTransportKey = "rtspTransport";
+	public const string AspectKey = "aspect";
 	public const string QualityKey = "quality";
 	public const string ControlKey = "control";
 	public const string ControlHostKey = "controlHost";

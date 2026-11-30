@@ -1,3 +1,4 @@
+using IpCamera.Cameras;
 using System.Diagnostics;
 using IpCamera.Streaming;
 using NUnit.Framework;
@@ -60,7 +61,7 @@ public sealed class AspectFixtureTests
 	[TestCase("xiaomi 720p")]
 	public void The_delivered_frame_keeps_the_picture_square(string name)
 	{
-		var frame = ReadFirstFrame(BuildFixture(name), RtspFrameSource.ScaleFilter(Width));
+		var frame = ReadFirstFrame(BuildFixture(name), FfmpegFrameSource.ScaleFilter(Width, CameraAspect.Auto));
 
 		Assert.Multiple(() =>
 		{

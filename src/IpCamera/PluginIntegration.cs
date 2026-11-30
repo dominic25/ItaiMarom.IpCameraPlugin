@@ -609,6 +609,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 				[CameraSettings.FpsKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.FpsKey).ConfigureAwait(false),
 				[CameraSettings.MaxWidthKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.MaxWidthKey).ConfigureAwait(false),
 				[CameraSettings.RtspTransportKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.RtspTransportKey).ConfigureAwait(false),
+				[CameraSettings.AspectKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.AspectKey).ConfigureAwait(false),
 				[CameraSettings.ControlKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.ControlKey).ConfigureAwait(false),
 				[CameraSettings.ControlHostKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.ControlHostKey).ConfigureAwait(false)
 			};

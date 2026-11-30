@@ -196,6 +196,27 @@
   <data name="Setup.KindRtsp" xml:space="preserve">
     <value>RTSP (needs ffmpeg)</value>
   </data>
+  <data name="Setup.Aspect" xml:space="preserve">
+    <value>Picture shape</value>
+  </data>
+  <data name="Setup.AspectDescription" xml:space="preserve">
+    <value>Auto trusts the stream. Choose a shape when a camera sends none, or sends the wrong one, and its picture looks squeezed.</value>
+  </data>
+  <data name="Setup.AspectAuto" xml:space="preserve">
+    <value>Auto (use the stream)</value>
+  </data>
+  <data name="Setup.Aspect169" xml:space="preserve">
+    <value>16:9</value>
+  </data>
+  <data name="Setup.Aspect43" xml:space="preserve">
+    <value>4:3</value>
+  </data>
+  <data name="Setup.Aspect11" xml:space="preserve">
+    <value>1:1</value>
+  </data>
+  <data name="Setup.AspectSnapshotUnsupported" xml:space="preserve">
+    <value>A snapshot camera cannot correct its shape yet. Use the MJPEG or RTSP stream URL for this camera instead.</value>
+  </data>
   <data name="Setup.Url" xml:space="preserve">
     <value>Stream URL</value>
   </data>

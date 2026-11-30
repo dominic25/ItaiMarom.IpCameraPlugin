@@ -166,6 +166,13 @@ internal sealed class CameraConfigFlow(
 		}
 
 		var transport = ReadString(input, CameraSettings.RtspTransportKey) == "udp" ? "udp" : "tcp";
+		var aspect = CameraDefinition.ReadAspect(ReadString(input, CameraSettings.AspectKey));
+
+		if (aspect != CameraAspect.Auto && kind == CameraSourceKind.Snapshot)
+		{
+			// A snapshot is one finished JPEG, and re-encoding every poll would spawn ffmpeg per frame.
+			return FieldError(CameraSettings.AspectKey, Strings.Setup.AspectSnapshotUnsupported());
+		}
 
 		var control = ReadString(input, CameraSettings.ControlKey) switch
 		{
@@ -195,7 +202,7 @@ internal sealed class CameraConfigFlow(
 			}
 		}
 
-		if (kind == CameraSourceKind.Rtsp && !ffmpeg.IsAvailable)
+		if ((kind == CameraSourceKind.Rtsp || aspect != CameraAspect.Auto) && !ffmpeg.IsAvailable)
 		{
 			logger.Warning("An RTSP camera was configured but ffmpeg is not on the PATH.");
 			return ConfigFlowResult.Error(Step(), Strings.Setup.FfmpegMissing());
@@ -210,7 +217,10 @@ internal sealed class CameraConfigFlow(
 			string.IsNullOrWhiteSpace(password) ? null : password,
 			(int)Math.Round(fps),
 			(int)Math.Round(maxWidth),
-			transport);
+			transport)
+		{
+			Aspect = aspect
+		};
 
 		// An edit with an untouched secret cannot be probed: the flow sees the mask, not the password.
 		int? probedWidth = null;
@@ -225,6 +235,12 @@ internal sealed class CameraConfigFlow(
 
 			probedWidth = probeResult.Width;
 			probedHeight = probeResult.Height;
+
+			if (aspect != CameraAspect.Auto && probedWidth is { } probed)
+			{
+				// Report the corrected shape, so a client reserves the right box before the first frame.
+				probedHeight = CameraDefinition.HeightForAspect(aspect, probed);
+			}
 		}
 
 		if (control == "xiaomi" && !string.IsNullOrEmpty(controlToken))
@@ -251,6 +267,7 @@ internal sealed class CameraConfigFlow(
 			[CameraSettings.FpsKey] = ConfigFlowValue.Plain(fps.ToString(CultureInfo.InvariantCulture)),
 			[CameraSettings.MaxWidthKey] = ConfigFlowValue.Plain(maxWidth.ToString(CultureInfo.InvariantCulture)),
 			[CameraSettings.RtspTransportKey] = ConfigFlowValue.Plain(transport),
+			[CameraSettings.AspectKey] = ConfigFlowValue.Plain(CameraDefinition.ToWireValue(aspect)),
 			[CameraSettings.ControlKey] = ConfigFlowValue.Plain(control),
 			[CameraSettings.ControlHostKey] = ConfigFlowValue.Plain(controlHost ?? string.Empty)
 		};
@@ -416,7 +433,18 @@ internal sealed class CameraConfigFlow(
 					],
 					label: Strings.Setup.RtspTransport(),
 					defaultValue: "tcp")
-					.OnlyWhen(CameraSettings.KindKey, "rtsp")
+					.OnlyWhen(CameraSettings.KindKey, "rtsp"),
+				ActionParameter.Choice(
+					CameraSettings.AspectKey,
+					[
+						new ActionParameterOption { Value = "auto", Label = Strings.Setup.AspectAuto() },
+						new ActionParameterOption { Value = "16:9", Label = Strings.Setup.Aspect169() },
+						new ActionParameterOption { Value = "4:3", Label = Strings.Setup.Aspect43() },
+						new ActionParameterOption { Value = "1:1", Label = Strings.Setup.Aspect11() }
+					],
+					label: Strings.Setup.Aspect(),
+					description: Strings.Setup.AspectDescription(),
+					defaultValue: "auto")
 			]
 		};
 	}

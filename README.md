@@ -115,6 +115,10 @@ Optional settings are in **Advanced configuration**:
   Set it to 0 to keep the camera's native size. Scaling RTSP happens in ffmpeg; scaling snapshots
   happens in the deck client.
 - **RTSP transport**: TCP is the safe default. Use UDP only if the camera performs better with it.
+- **Picture shape**: Auto, 16:9, 4:3 or 1:1, default Auto. Auto trusts the stream's own display aspect,
+  which is right for most cameras. Choose a shape when a camera sends no aspect, or the wrong one, and
+  its picture looks stretched; the plugin then scales every frame to the shape you picked. A forced shape
+  needs ffmpeg, so it works for an RTSP or MJPEG camera, not a snapshot camera.
 
 ### Common camera URLs
 
@@ -242,11 +246,13 @@ camera --HTTP/RTSP--> plugin (one producer per camera) --multipart MJPEG--> 127.
   its own element, so a transform can only move the cropped picture, not reveal the hidden part.
 - ONVIF discovery follows the standard WS-Discovery and WS-Security flow and is covered by protocol
   tests. A real ONVIF camera has not been used yet to verify every vendor's dialect.
-- A squeezed picture means the camera is sending an anamorphic frame: Dahua and Amcrest sub streams are
-  704x480 or 640x480 frames that carry a 16:9 picture, which VLC and the vendor app unsqueeze but a JPEG
-  cannot describe. An RTSP camera is corrected by the plugin, which scales the frame to the stream's own
-  display aspect. A camera added as a JPEG snapshot or MJPEG URL sends finished frames, so choose a 16:9
-  stream in the camera's own settings, or its main stream.
+- A squeezed picture means the camera is sending an anamorphic frame, or no shape at all. Dahua and
+  Amcrest sub streams are 704x480 or 640x480 frames that carry a 16:9 picture, which VLC and the vendor
+  app unsqueeze but a JPEG cannot describe. An RTSP camera is corrected automatically from the stream's
+  own display aspect, and an MJPEG or RTSP camera is corrected when **Picture shape** is set. If the
+  picture still looks stretched, set **Picture shape** to the shape the camera is meant to show. A
+  snapshot camera sends one finished JPEG per poll and cannot be corrected yet, so use its MJPEG or RTSP
+  URL instead.
 - HTTP digest authentication is not supported, only basic. Use a local restreamer such as go2rtc if
   the camera insists on digest.
 - No talk-back, no recordings and no motion notifications. Camera controls are limited to the move, stop

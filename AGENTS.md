@@ -77,7 +77,8 @@ whether each point holds.
 - Ids written in source are local ids (`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`): the widget type id
   `camera` and the video stream provider id `cameras` are stored in user data. **Never rename them.**
 - The widget's stored data keys `camera` and `fit` are persisted too; changing them strands configured
-  widgets.
+  widgets. The camera entry key `aspect` is persisted the same way, and an unreadable value must always
+  fall back to Auto so an older entry still loads.
 - Camera ids are config entry GUIDs, so a widget keeps pointing at the same camera when its settings
   change.
 

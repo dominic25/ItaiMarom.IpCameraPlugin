@@ -171,11 +171,24 @@ items.
   user on a very new ffmpeg can see "offline" for a camera that is fine. Ask a reporter for
   `ffmpeg -version` before chasing the pipeline.
 
-- [ ] **An aspect override for JPEG sources**
-  Offer Auto, 16:9, 4:3 and 1:1 per camera for a snapshot or MJPEG camera whose frames are anamorphic.
-  Needs an ffmpeg-backed frame source for those kinds, since a finished JPEG can only be re-framed by
-  re-encoding, and the same "ffmpeg is missing" integration issue the RTSP path already reports. Ask the
-  reporting user for the camera model and URL kind first.
+- [x] **An aspect override for a camera that hides its shape**
+  A Store user reported that 1.5.4 did not fix their squeeze: their stream carries no usable pixel aspect,
+  so the automatic correction had nothing to trust. Advanced camera settings now offer **Picture shape**
+  (Auto, 16:9, 4:3, 1:1) and the ffmpeg pipeline scales to the chosen shape — for RTSP, and for an MJPEG
+  camera through the `mpjpeg` demuxer. Measured on a 640x480 SAR 1:1 source carrying a 16:9 picture: Auto
+  gave 1280x960 with a 0.750 marker, a forced 16:9 gave 1280x720 with 1.000. A snapshot camera is refused
+  the setting, because every poll would need its own ffmpeg run.
+
+- [ ] **An aspect override for a snapshot camera**
+  The one kind left out: each poll is a single finished JPEG, so correcting it means an ffmpeg run per
+  frame. A pipe-fed filter (`-f image2pipe`) would hold one process per camera; decide whether that cost
+  is worth it, or point the user at the camera's MJPEG URL.
+
+- [ ] **A reliable PTZ step, and presets**
+  A Store user reports the movement arrows are unreliable on Amcrest, and that only the presets they set
+  in the native app are reliable. A move is `ContinuousMove` plus a timed `Stop`, which depends on the
+  camera honouring the stop. Use `RelativeMove` for one discrete step, and add `GetPresets` with a
+  *Go to preset* action and optional preset buttons on a tile.
 
 - [ ] **Camera controls for vendor APIs**
   Add per-camera control beyond ONVIF and Xiaomi:

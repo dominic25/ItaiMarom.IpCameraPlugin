@@ -58,10 +58,12 @@ internal sealed class FfmpegLocator
 }
 
 /// <summary>
-/// Converts an RTSP camera into JPEG frames by running ffmpeg and reading its <c>mjpeg</c> output. One
-/// process runs per camera while a client watches it.
+/// Turns a camera into JPEG frames by running ffmpeg and reading its <c>mjpeg</c> output: RTSP as RTSP,
+/// and a multipart MJPEG camera through the <c>mpjpeg</c> demuxer when its picture shape has to be
+/// corrected, since a finished JPEG cannot describe its own shape. One process runs per camera while a
+/// client watches it.
 /// </summary>
-internal sealed class RtspFrameSource(FfmpegLocator ffmpeg, CameraDefinition camera) : IFrameSource
+internal sealed class FfmpegFrameSource(FfmpegLocator ffmpeg, CameraDefinition camera) : IFrameSource
 {
 	public async IAsyncEnumerable<byte[]> ReadFramesAsync(
 		[System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
@@ -108,13 +110,28 @@ internal sealed class RtspFrameSource(FfmpegLocator ffmpeg, CameraDefinition cam
 		{
 			"-hide_banner",
 			"-nostdin",
-			"-loglevel", "error",
-			"-rtsp_transport", camera.RtspTransport,
-			"-i", BuildInputUrl(camera),
-			"-an",
-			"-r", camera.FramesPerSecond.ToString(System.Globalization.CultureInfo.InvariantCulture),
-			"-vf", ScaleFilter(camera.MaxWidth)
+			"-loglevel", "error"
 		};
+
+		if (camera.Kind == CameraSourceKind.Rtsp)
+		{
+			arguments.Add("-rtsp_transport");
+			arguments.Add(camera.RtspTransport);
+		}
+		else
+		{
+			// A multipart MJPEG response is a stream of finished JPEGs, so its demuxer has to be named.
+			arguments.Add("-f");
+			arguments.Add("mpjpeg");
+		}
+
+		arguments.Add("-i");
+		arguments.Add(BuildInputUrl(camera));
+		arguments.Add("-an");
+		arguments.Add("-r");
+		arguments.Add(camera.FramesPerSecond.ToString(System.Globalization.CultureInfo.InvariantCulture));
+		arguments.Add("-vf");
+		arguments.Add(ScaleFilter(camera.MaxWidth, camera.Aspect));
 
 		// ffmpeg 9 refuses to encode limited-range YUV to MJPEG ("Non full-range YUV is
 		// non-standard") and then writes no frames at all, which shows up as an offline camera.
@@ -135,15 +152,25 @@ internal sealed class RtspFrameSource(FfmpegLocator ffmpeg, CameraDefinition cam
 	/// A JPEG carries no pixel aspect ratio, so an anamorphic camera would arrive squeezed: Dahua and
 	/// Amcrest sub streams report a 4:3 frame with a 4:3 pixel aspect for a 16:9 picture, and VLC or a
 	/// phone app unsqueeze it while a browser player cannot. Scaling to the width and letting the height
-	/// come from the stream's own display aspect gives square pixels of the shape the camera means.
+	/// come from the stream's own display aspect gives square pixels of the shape the camera means. A
+	/// camera that describes no shape, or describes it wrongly, is corrected by a forced
+	/// <see cref="CameraAspect"/> instead of by the stream.
 	/// </summary>
-	internal static string ScaleFilter(int maxWidth)
+	internal static string ScaleFilter(int maxWidth, CameraAspect aspect)
 	{
 		var width = maxWidth > 0
 			? maxWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)
 			: "iw";
 
-		return $"scale=w={width}:h=trunc(ow/dar/2)*2,setsar=1";
+		var height = aspect switch
+		{
+			CameraAspect.SixteenNine => "trunc(ow*9/16/2)*2",
+			CameraAspect.FourThree => "trunc(ow*3/4/2)*2",
+			CameraAspect.OneOne => "trunc(ow/2)*2",
+			_ => "trunc(ow/dar/2)*2"
+		};
+
+		return $"scale=w={width}:h={height},setsar=1";
 	}
 
 	private static string BuildInputUrl(CameraDefinition camera)

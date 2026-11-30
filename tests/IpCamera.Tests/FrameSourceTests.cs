@@ -60,7 +60,7 @@ public sealed class FrameSourceTests
 	[Test]
 	public void The_ffmpeg_arguments_ask_for_mjpeg_on_stdout()
 	{
-		var arguments = RtspFrameSource.BuildArguments(Camera("rtsp://192.168.1.30/live/ch00_0") with
+		var arguments = FfmpegFrameSource.BuildArguments(Camera("rtsp://192.168.1.30/live/ch00_0") with
 		{
 			Kind = CameraSourceKind.Rtsp,
 			RtspTransport = "tcp"
@@ -75,7 +75,7 @@ public sealed class FrameSourceTests
 	[Test]
 	public void The_mjpeg_encoder_is_given_full_range_pixels()
 	{
-		var arguments = RtspFrameSource.BuildArguments(Camera("rtsp://192.168.1.30/live/ch00_0") with
+		var arguments = FfmpegFrameSource.BuildArguments(Camera("rtsp://192.168.1.30/live/ch00_0") with
 		{
 			Kind = CameraSourceKind.Rtsp,
 			RtspTransport = "tcp"
@@ -94,18 +94,51 @@ public sealed class FrameSourceTests
 		Assert.Multiple(() =>
 		{
 			Assert.That(
-				RtspFrameSource.ScaleFilter(640),
+				FfmpegFrameSource.ScaleFilter(640, CameraAspect.Auto),
 				Is.EqualTo("scale=w=640:h=trunc(ow/dar/2)*2,setsar=1"));
 			Assert.That(
-				RtspFrameSource.ScaleFilter(0),
+				FfmpegFrameSource.ScaleFilter(0, CameraAspect.Auto),
 				Is.EqualTo("scale=w=iw:h=trunc(ow/dar/2)*2,setsar=1"));
 		});
 	}
 
 	[Test]
+	public void A_forced_shape_replaces_the_streams_own_ratio()
+	{
+		// A camera that sends no pixel aspect, or a wrong one, is corrected by the shape the user picked.
+		Assert.That(FfmpegFrameSource.ScaleFilter(1280, CameraAspect.SixteenNine), Does.Contain("h=trunc(ow*9/16/2)*2"));
+		Assert.That(FfmpegFrameSource.ScaleFilter(1280, CameraAspect.FourThree), Does.Contain("h=trunc(ow*3/4/2)*2"));
+		Assert.That(FfmpegFrameSource.ScaleFilter(1280, CameraAspect.OneOne), Does.Contain("h=trunc(ow/2)*2"));
+		Assert.That(FfmpegFrameSource.ScaleFilter(1280, CameraAspect.Auto), Does.Contain("h=trunc(ow/dar/2)*2"));
+	}
+
+	[Test]
+	public void An_mjpeg_camera_with_a_forced_shape_is_read_as_mpjpeg()
+	{
+		var arguments = FfmpegFrameSource.BuildArguments(Camera("http://192.168.1.30/video.mjpg") with
+		{
+			Kind = CameraSourceKind.Mjpeg,
+			Aspect = CameraAspect.SixteenNine,
+			MaxWidth = 1280
+		});
+
+		Assert.That(arguments, Does.Contain("mpjpeg"));
+		Assert.That(arguments, Does.Not.Contain("-rtsp_transport"));
+		Assert.That(arguments, Does.Contain(FfmpegFrameSource.ScaleFilter(1280, CameraAspect.SixteenNine)));
+	}
+
+	[Test]
+	public void An_mjpeg_camera_without_a_forced_shape_does_not_need_ffmpeg()
+	{
+		var mjpeg = Camera("http://192.168.1.30/video.mjpg") with { Kind = CameraSourceKind.Mjpeg };
+		Assert.That(mjpeg.NeedsFfmpeg, Is.False);
+		Assert.That((mjpeg with { Aspect = CameraAspect.FourThree }).NeedsFfmpeg, Is.True);
+	}
+
+	[Test]
 	public void Credentials_are_carried_in_the_rtsp_url_for_ffmpeg()
 	{
-		var arguments = RtspFrameSource.BuildArguments(Camera("rtsp://192.168.1.30/live") with
+		var arguments = FfmpegFrameSource.BuildArguments(Camera("rtsp://192.168.1.30/live") with
 		{
 			Kind = CameraSourceKind.Rtsp,
 			Username = "admin",

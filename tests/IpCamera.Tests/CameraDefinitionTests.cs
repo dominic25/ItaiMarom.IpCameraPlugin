@@ -201,4 +201,55 @@ public sealed class CameraDefinitionTests
 
 		Assert.That(camera, Is.Null);
 	}
+
+	[Test]
+	public void A_forced_shape_is_read_back_and_stored_again()
+	{
+		foreach (var (wire, expected) in new[]
+		{
+			("16:9", CameraAspect.SixteenNine),
+			("4:3", CameraAspect.FourThree),
+			("1:1", CameraAspect.OneOne),
+			("auto", CameraAspect.Auto),
+			("something else", CameraAspect.Auto)
+		})
+		{
+			var camera = CameraDefinition.TryCreate(
+				_entryId,
+				"Cam",
+				Values(
+					(CameraSettings.KindKey, "snapshot"),
+					(CameraSettings.UrlKey, "http://192.168.1.30/snapshot.jpg"),
+					(CameraSettings.AspectKey, wire)),
+				null,
+				out _);
+
+			Assert.That(camera, Is.Not.Null);
+			Assert.That(camera!.Aspect, Is.EqualTo(expected), $"wire value '{wire}'");
+		}
+	}
+
+	[Test]
+	public void An_entry_without_a_shape_reads_as_auto()
+	{
+		var camera = CameraDefinition.TryCreate(
+			_entryId,
+			"Cam",
+			Values(
+				(CameraSettings.KindKey, "snapshot"),
+				(CameraSettings.UrlKey, "http://192.168.1.30/snapshot.jpg")),
+			null,
+			out _);
+
+		Assert.That(camera!.Aspect, Is.EqualTo(CameraAspect.Auto));
+		Assert.That(camera.NeedsFfmpeg, Is.False);
+	}
+
+	[Test]
+	public void The_reported_height_follows_a_forced_shape()
+	{
+		Assert.That(CameraDefinition.HeightForAspect(CameraAspect.SixteenNine, 1280), Is.EqualTo(720));
+		Assert.That(CameraDefinition.HeightForAspect(CameraAspect.FourThree, 640), Is.EqualTo(480));
+		Assert.That(CameraDefinition.HeightForAspect(CameraAspect.OneOne, 640), Is.EqualTo(640));
+	}
 }
