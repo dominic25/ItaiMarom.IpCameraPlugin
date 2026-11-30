@@ -116,6 +116,12 @@ internal sealed class RtspFrameSource(FfmpegLocator ffmpeg, CameraDefinition cam
 			"-vf", ScaleFilter(camera.MaxWidth)
 		};
 
+		// ffmpeg 9 refuses to encode limited-range YUV to MJPEG ("Non full-range YUV is
+		// non-standard") and then writes no frames at all, which shows up as an offline camera.
+		// Asking for full-range JPEG pixels converts the range in swscale instead.
+		arguments.Add("-pix_fmt");
+		arguments.Add("yuvj420p");
+
 		arguments.Add("-f");
 		arguments.Add("mjpeg");
 		arguments.Add("-q:v");

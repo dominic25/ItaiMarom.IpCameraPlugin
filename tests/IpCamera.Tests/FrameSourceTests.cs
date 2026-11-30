@@ -73,6 +73,21 @@ public sealed class FrameSourceTests
 	}
 
 	[Test]
+	public void The_mjpeg_encoder_is_given_full_range_pixels()
+	{
+		var arguments = RtspFrameSource.BuildArguments(Camera("rtsp://192.168.1.30/live/ch00_0") with
+		{
+			Kind = CameraSourceKind.Rtsp,
+			RtspTransport = "tcp"
+		});
+
+		// ffmpeg 9 refuses to encode limited-range YUV to MJPEG and writes no frames at all,
+		// which the widget reported as an offline camera.
+		Assert.That(arguments, Does.Contain("-pix_fmt"));
+		Assert.That(arguments, Does.Contain("yuvj420p"));
+	}
+
+	[Test]
 	public void The_ffmpeg_arguments_keep_the_shape_the_camera_means()
 	{
 		// An anamorphic frame has to be scaled to its display aspect, or the MJPEG output is squeezed.
