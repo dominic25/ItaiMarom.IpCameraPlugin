@@ -95,6 +95,9 @@ whether each point holds.
 - Frames are dropped for a slow client, never buffered without bound.
 - A source failure is a state, not a crash: set `Disconnected`, log the reason once per episode (not
   once per retry) and retry with backoff.
+- A JPEG carries no pixel aspect ratio, so the ffmpeg pipeline must scale to the stream's own display
+  aspect with square pixels. Dahua and Amcrest sub streams are anamorphic (640x480 or 704x480 frames
+  holding a 16:9 picture); dropping the `dar`-based height or the `setsar=1` brings the squeeze back.
 - Keep MJPEG as the only transport. Every Macro Deck client can play it; HLS would add a second path
   with no benefit on a deck tile.
 

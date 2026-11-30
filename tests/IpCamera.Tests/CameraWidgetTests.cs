@@ -464,6 +464,24 @@ public sealed class CameraWidgetTests
 			node.Children.Sum(child => CountType(child, type));
 	}
 
+	private static UiNode? FindId(UiNode node, string id)
+	{
+		if (node.Id.EndsWith(id, StringComparison.Ordinal))
+		{
+			return node;
+		}
+
+		foreach (var child in node.Children)
+		{
+			if (FindId(child, id) is { } found)
+			{
+				return found;
+			}
+		}
+
+		return null;
+	}
+
 	private static bool ContainsId(UiNode node, string id)
 	{
 		return node.Id.EndsWith(id, StringComparison.Ordinal) ||
@@ -607,6 +625,44 @@ public sealed class CameraWidgetTests
 		{
 			Assert.That(view.OpenTargets, Is.Not.Empty);
 			Assert.That(ContainsId(ui.Tree.Root, "arrows-left"), Is.True);
+		});
+	}
+
+	[Test]
+	public async Task An_arrow_press_carries_the_arrow_step()
+	{
+		var surface = Surface(new { camera = "camera-1", controls = true, controlStep = 9 });
+
+		CameraControlOperation? pressed = null;
+		var amount = 0;
+
+		using var ui = new UiView(
+			surface,
+			CameraWidget.BuildView(
+				surface,
+				ProviderId,
+				_ => Stream(),
+				(_, operation, step, _) =>
+				{
+					pressed = operation;
+					amount = step;
+					return Task.CompletedTask;
+				}).Root);
+
+		var arrow = FindId(ui.Tree.Root, "arrows-left");
+		Assert.That(arrow, Is.Not.Null);
+
+		ui.Dispatch(new MacroDeck.Ui.Model.Events.UiEvent
+		{
+			NodeId = arrow!.Id,
+			Name = MacroDeck.Ui.Components.UiComponentEvents.Press
+		});
+		await ui.WhenIdleAsync();
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(pressed, Is.EqualTo(CameraControlOperation.MoveLeft));
+			Assert.That(amount, Is.EqualTo(9));
 		});
 	}
 
