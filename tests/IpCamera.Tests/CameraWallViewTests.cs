@@ -142,7 +142,7 @@ public sealed class CameraWallViewTests
 			config,
 			ProviderId,
 			_ => camera,
-			(_, _, _) => Task.CompletedTask);
+			(_, _, _, _) => Task.CompletedTask);
 		using var ui = new UiView(Surface(), view);
 
 		Assert.Multiple(() =>
@@ -161,7 +161,7 @@ public sealed class CameraWallViewTests
 			config,
 			ProviderId,
 			_ => Camera(),
-			(_, _, _) => Task.CompletedTask);
+			(_, _, _, _) => Task.CompletedTask);
 		using var ui = new UiView(Surface(), view);
 
 		Assert.That(ContainsId(ui.Tree.Root, "w0-left"), Is.False);

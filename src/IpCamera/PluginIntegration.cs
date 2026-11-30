@@ -214,7 +214,8 @@ internal sealed class PluginIntegration : IPluginIntegration,
 				new UiView(surface, wall),
 				openTargets,
 				controls.Controls,
-				controls.Opacity);
+				controls.Opacity,
+				controls.Step);
 		}
 
 		if (surface.Kind == UiSurfaceKinds.Config &&
@@ -274,6 +275,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 				view.OpenTargets,
 				view.Controls,
 				view.ControlsOpacity,
+				view.ControlStep,
 				view.PressScript,
 				_context?.Scripts,
 				surface.Attributes.TryGetValue(UiWidgetSurfaceAttributes.WidgetId, out var widgetId)
@@ -530,6 +532,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 	private Task<ActionResult> ControlCameraAsync(
 		string cameraId,
 		CameraControlOperation operation,
+		int amount,
 		CancellationToken cancellationToken)
 	{
 		var camera = _registry.Find(cameraId)?.Definition;
@@ -543,6 +546,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 		return CameraControl.ExecuteAsync(
 			camera,
 			operation,
+			amount,
 			_onvifClient,
 			_miioClient,
 			_logger,

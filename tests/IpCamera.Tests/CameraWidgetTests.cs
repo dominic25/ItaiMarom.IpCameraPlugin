@@ -325,7 +325,7 @@ public sealed class CameraWidgetTests
 				surface,
 				ProviderId,
 				_ => Stream().Definition,
-				(_, _, _) => Task.CompletedTask));
+				(_, _, _, _) => Task.CompletedTask));
 
 		Assert.Multiple(() =>
 		{
@@ -345,7 +345,7 @@ public sealed class CameraWidgetTests
 				surface,
 				ProviderId,
 				_ => Stream().Definition,
-				(_, _, _) => Task.CompletedTask));
+				(_, _, _, _) => Task.CompletedTask));
 
 		Assert.That(ContainsId(ui.Tree.Root, "modal-left"), Is.True);
 	}
@@ -361,7 +361,7 @@ public sealed class CameraWidgetTests
 				surface,
 				ProviderId,
 				_ => Stream().Definition,
-				(_, _, _) => Task.CompletedTask));
+				(_, _, _, _) => Task.CompletedTask));
 
 		Assert.That(ContainsId(ui.Tree.Root, "modal-left"), Is.False);
 	}
@@ -375,7 +375,7 @@ public sealed class CameraWidgetTests
 			surface,
 			ProviderId,
 			_ => Stream(),
-			(_, _, _) => Task.CompletedTask);
+			(_, _, _, _) => Task.CompletedTask);
 		using var ui = new UiView(surface, view.Root);
 
 		Assert.Multiple(() =>
@@ -396,7 +396,7 @@ public sealed class CameraWidgetTests
 			surface,
 			ProviderId,
 			_ => Stream(),
-			(_, _, _) => Task.CompletedTask);
+			(_, _, _, _) => Task.CompletedTask);
 		using var ui = new UiView(surface, view.Root);
 
 		Assert.That(ContainsId(ui.Tree.Root, "arrows-left"), Is.False);
@@ -419,7 +419,7 @@ public sealed class CameraWidgetTests
 			surface,
 			ProviderId,
 			_ => Stream(),
-			(_, _, _) => Task.CompletedTask);
+			(_, _, _, _) => Task.CompletedTask);
 		using var ui = new UiView(surface, view.Root);
 
 		Assert.Multiple(() =>
@@ -555,7 +555,7 @@ public sealed class CameraWidgetTests
 			surface,
 			ProviderId,
 			_ => Stream(),
-			(_, _, _) => Task.CompletedTask);
+			(_, _, _, _) => Task.CompletedTask);
 
 		using var ui = new UiView(surface, view.Root);
 
@@ -574,7 +574,7 @@ public sealed class CameraWidgetTests
 			surface,
 			ProviderId,
 			_ => Stream(),
-			(_, _, _) => Task.CompletedTask);
+			(_, _, _, _) => Task.CompletedTask);
 
 		using var ui = new UiView(surface, view.Root);
 
@@ -599,7 +599,7 @@ public sealed class CameraWidgetTests
 			surface,
 			ProviderId,
 			_ => Stream(),
-			(_, _, _) => Task.CompletedTask);
+			(_, _, _, _) => Task.CompletedTask);
 
 		using var ui = new UiView(surface, view.Root);
 
@@ -608,6 +608,39 @@ public sealed class CameraWidgetTests
 			Assert.That(view.OpenTargets, Is.Not.Empty);
 			Assert.That(ContainsId(ui.Tree.Root, "arrows-left"), Is.True);
 		});
+	}
+
+	[Test]
+	public void The_arrow_step_defaults_and_stays_inside_the_range()
+	{
+		Assert.Multiple(() =>
+		{
+			Assert.That(
+				CameraWidget.ReadControlStep(JsonSerializer.SerializeToElement(new { })),
+				Is.EqualTo(CameraControl.DefaultAmount));
+			Assert.That(
+				CameraWidget.ReadControlStep(JsonSerializer.SerializeToElement(new { controlStep = 0 })),
+				Is.EqualTo(CameraControl.MinAmount));
+			Assert.That(
+				CameraWidget.ReadControlStep(JsonSerializer.SerializeToElement(new { controlStep = 99 })),
+				Is.EqualTo(CameraControl.MaxAmount));
+			Assert.That(
+				CameraWidget.ReadControlStep(JsonSerializer.SerializeToElement(new { controlStep = 7 })),
+				Is.EqualTo(7));
+		});
+	}
+
+	[Test]
+	public void The_widget_carries_its_arrow_step()
+	{
+		var surface = Surface(new { camera = "camera-1", controls = true, controlStep = 8 });
+		var view = CameraWidget.BuildView(
+			surface,
+			ProviderId,
+			_ => Stream(),
+			(_, _, _, _) => Task.CompletedTask);
+
+		Assert.That(view.ControlStep, Is.EqualTo(8));
 	}
 
 	[Test]

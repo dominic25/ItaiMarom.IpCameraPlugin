@@ -15,6 +15,9 @@ public sealed class CameraControlActionTests
 {
 	private const string Token = "00112233445566778899aabbccddeeff";
 
+	private static readonly string[] _moveParameterNames = ["camera", "amount"];
+	private static readonly string[] _cameraParameterNames = ["camera"];
+
 	private static readonly ILogger _logger = new LoggerConfiguration().CreateLogger();
 
 	[Test]
@@ -25,13 +28,82 @@ public sealed class CameraControlActionTests
 		await registry.SetCamerasAsync([camera], CancellationToken.None);
 
 		var miio = new FakeMiio();
-		var result = await ExecuteAsync(registry, miio, new FakeOnvif(), "move-left", camera.Id);
+		var result = await ExecuteAsync(registry, miio, new FakeOnvif(), "move-left", camera.Id, amount: 1);
 
 		Assert.Multiple(() =>
 		{
 			Assert.That(result.Status, Is.EqualTo(ActionResultStatus.Succeeded));
 			Assert.That(miio.Motors, Has.Count.EqualTo(1));
 			Assert.That(miio.Motors[0], Is.EqualTo(1));
+		});
+	}
+
+	[Test]
+	public async Task A_longer_move_takes_that_many_xiaomi_steps()
+	{
+		var camera = Camera(CameraControlKind.Xiaomi);
+		await using var registry = new CameraRegistry(_ => new StubStream(camera));
+		await registry.SetCamerasAsync([camera], CancellationToken.None);
+
+		var miio = new FakeMiio();
+		var result = await ExecuteAsync(registry, miio, new FakeOnvif(), "move-left", camera.Id, amount: 5);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(result.Status, Is.EqualTo(ActionResultStatus.Succeeded));
+			Assert.That(miio.Motors, Has.Count.EqualTo(5));
+			Assert.That(miio.Motors, Is.All.EqualTo(1));
+		});
+	}
+
+	[Test]
+	public async Task A_move_without_an_amount_takes_the_default_number_of_steps()
+	{
+		var camera = Camera(CameraControlKind.Xiaomi);
+		await using var registry = new CameraRegistry(_ => new StubStream(camera));
+		await registry.SetCamerasAsync([camera], CancellationToken.None);
+
+		var miio = new FakeMiio();
+		await ExecuteAsync(registry, miio, new FakeOnvif(), "move-up", camera.Id);
+
+		Assert.That(miio.Motors, Has.Count.EqualTo(CameraControl.DefaultAmount));
+	}
+
+	[Test]
+	public async Task An_onvif_move_stops_the_camera_after_the_amount()
+	{
+		var camera = Camera(CameraControlKind.Onvif);
+		await using var registry = new CameraRegistry(_ => new StubStream(camera));
+		await registry.SetCamerasAsync([camera], CancellationToken.None);
+
+		var onvif = new FakeOnvif();
+		var result = await ExecuteAsync(registry, onvif, "move-left", camera.Id, amount: 1);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(result.Status, Is.EqualTo(ActionResultStatus.Succeeded));
+			Assert.That(onvif.Directions, Has.Count.EqualTo(1));
+			Assert.That(onvif.Stops, Is.EqualTo(1));
+		});
+	}
+
+	[Test]
+	public void Only_a_move_has_an_amount()
+	{
+		var registry = new CameraRegistry(_ => null!);
+		var actions = CameraControlAction.Create(() => null, registry, new FakeOnvif(), new FakeMiio(), _logger);
+
+		var move = actions.Single(action => action.Id == "move-left");
+		var stop = actions.Single(action => action.Id == "ptz-stop");
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(
+				move.Parameters.Select(parameter => parameter.Name),
+				Is.EqualTo(_moveParameterNames));
+			Assert.That(
+				stop.Parameters.Select(parameter => parameter.Name),
+				Is.EqualTo(_cameraParameterNames));
 		});
 	}
 
@@ -193,17 +265,34 @@ public sealed class CameraControlActionTests
 		FakeMiio miio,
 		FakeOnvif onvif,
 		string actionId,
-		string cameraId)
+		string cameraId,
+		int? amount = null)
 	{
 		var action = CameraControlAction
 			.Create(() => null, registry, onvif, miio, _logger)
 			.Single(candidate => candidate.Id == actionId);
 
+		var parameters = new Dictionary<string, object> { ["camera"] = cameraId };
+		if (amount is { } chosen)
+		{
+			parameters["amount"] = (double)chosen;
+		}
+
 		return action.CreateExecutor().ExecuteAsync(new ActionExecutionContext
 		{
-			Parameters = new Dictionary<string, object> { ["camera"] = cameraId },
+			Parameters = parameters,
 			CancellationToken = CancellationToken.None
 		});
+	}
+
+	private static Task<ActionResult> ExecuteAsync(
+		CameraRegistry registry,
+		FakeOnvif onvif,
+		string actionId,
+		string cameraId,
+		int amount)
+	{
+		return ExecuteAsync(registry, new FakeMiio(), onvif, actionId, cameraId, amount);
 	}
 
 	private sealed class FakeMiio : IMiioClient
@@ -240,6 +329,8 @@ public sealed class CameraControlActionTests
 	{
 		public List<string> Directions { get; } = [];
 
+		public int Stops { get; private set; }
+
 		public string? LastAddress { get; private set; }
 
 		public Task<OnvifStream?> ResolveAsync(
@@ -270,6 +361,7 @@ public sealed class CameraControlActionTests
 			string? password,
 			CancellationToken cancellationToken)
 		{
+			Stops++;
 			LastAddress = device.XAddr;
 			return Task.FromResult(true);
 		}

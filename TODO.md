@@ -147,6 +147,23 @@ items.
   motor command is one step. Tested with a fake SOAP handler and a fake UDP device, and the miIO
   handshake against a real Mi 360; a physical move still needs the device token.
 
+- [x] **A chosen move distance and the anamorphic squeeze**
+  A move action and the widget arrows had one fixed step, and an ONVIF press sent ContinuousMove with no
+  Stop, so the camera panned until the stop action. A move now takes **Move amount** (actions) or
+  **Arrow step** (a widget or a wall), 1 to 10: a Xiaomi camera takes that many motor steps, an ONVIF
+  camera moves for 120 ms per unit and the plugin stops it. The stretch a Store user reported on an
+  Amcrest was an anamorphic sub stream: a 640x480 or 704x480 frame whose pixel aspect makes it 16:9,
+  which a JPEG cannot carry and a browser player therefore draws squeezed. The RTSP pipeline now scales
+  to the stream's own display aspect (`h=trunc(ow/dar/2)*2,setsar=1`), verified against a synthetic
+  640x480 [SAR 4:3 DAR 16:9] source: the old arguments produced 640x480, the new ones 640x360.
+  Not covered: the same squeeze on a snapshot or MJPEG URL, which arrives as finished JPEGs.
+
+- [ ] **An aspect override for JPEG sources**
+  Offer Auto, 16:9, 4:3 and 1:1 per camera for a snapshot or MJPEG camera whose frames are anamorphic.
+  Needs an ffmpeg-backed frame source for those kinds, since a finished JPEG can only be re-framed by
+  re-encoding, and the same "ffmpeg is missing" integration issue the RTSP path already reports. Ask the
+  reporting user for the camera model and URL kind first.
+
 - [ ] **Camera controls for vendor APIs**
   Add per-camera control beyond ONVIF and Xiaomi:
 

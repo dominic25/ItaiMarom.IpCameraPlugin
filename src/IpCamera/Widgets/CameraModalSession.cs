@@ -30,6 +30,7 @@ internal sealed class CameraModalSession : IUiSession, IAsyncDisposable
 		IReadOnlyDictionary<string, string> openTargets,
 		bool controls = true,
 		double controlsOpacity = 0.6,
+		int controlStep = CameraControl.DefaultAmount,
 		string? pressScript = null,
 		IScriptApi? scripts = null,
 		string? widgetId = null,
@@ -41,7 +42,7 @@ internal sealed class CameraModalSession : IUiSession, IAsyncDisposable
 		_widgetId = widgetId;
 		_modals = openTargets.ToDictionary(
 			pair => pair.Key,
-			pair => CreateModal(pair.Value, controls, controlsOpacity),
+			pair => CreateModal(pair.Value, controls, controlsOpacity, controlStep),
 			StringComparer.Ordinal);
 	}
 
@@ -134,7 +135,8 @@ internal sealed class CameraModalSession : IUiSession, IAsyncDisposable
 	private static ModalDefinition CreateModal(
 		string cameraId,
 		bool controls,
-		double controlsOpacity)
+		double controlsOpacity,
+		int controlStep)
 	{
 		return new ModalDefinition
 		{
@@ -145,7 +147,8 @@ internal sealed class CameraModalSession : IUiSession, IAsyncDisposable
 				[CameraWidget.CameraKey] = JsonSerializer.SerializeToElement(cameraId),
 				[CameraWidget.ControlsKey] = JsonSerializer.SerializeToElement(controls),
 				[CameraWidget.ControlsOpacityKey] =
-					JsonSerializer.SerializeToElement(Math.Clamp(controlsOpacity, 0, 1) * 100)
+					JsonSerializer.SerializeToElement(Math.Clamp(controlsOpacity, 0, 1) * 100),
+				[CameraWidget.ControlStepKey] = JsonSerializer.SerializeToElement(controlStep)
 			}
 		};
 	}

@@ -33,8 +33,8 @@ camera picture is a local test stream.
   the pictures fill their cell or fit inside it, and give the widget a label, background and colours. A
   short press on a picture opens that cell's camera in a modal as large as Macro Deck's fixed dialog box
   allows. The status overlay is available on every configured cell. Each cell can also show optional
-  left, right, up and down arrows with their own opacity, so a Xiaomi or ONVIF camera can be moved from
-  the deck. Arrows make the tile claim presses, so Macro Deck skips the tile's Short Press flow. Turn the
+  left, right, up and down arrows with their own opacity and step, so a Xiaomi or ONVIF camera can be
+  moved from the deck. Arrows make the tile claim presses, so Macro Deck skips the tile's Short Press flow. Turn the
   arrows off to let the tile's Short Press and Long Press actions run, or choose a **Press script** to
   keep the arrows and run actions.
 - **A video stream provider**: every configured camera is listed under Source in any widget or action
@@ -59,7 +59,9 @@ camera picture is a local test stream.
   through a relay. Xiaomi cameras move over the local miIO channel with the camera address and the
   device token from Mi Home, entered in the camera's advanced settings. The camera widget can also draw
   optional movement arrows, with an opacity slider, on every configured cell. A camera that only speaks
-  a vendor API is not covered yet.
+  a vendor API is not covered yet. **Move amount** on a move action and **Arrow step** on a widget or
+  wall set how far one press goes: 1 to 10, where a Xiaomi camera takes one motor step per unit and an
+  ONVIF camera moves for about a tenth of a second per unit before the plugin stops it.
 - **A status overlay** (optional, off for existing widgets): a small live dot and the age of the last
   frame on the tile, or "RECONNECTING" when the source drops. New widgets enable it by default. It can
   be turned off in the widget settings, and a background opacity slider controls the dark strip behind
@@ -159,7 +161,8 @@ wall has no widgets of its own; pressing a cell opens that cell's camera in the 
 are available when the wall controls are switched on.
 
 Each cell can also show the same movement arrows as the camera widget. Enable **Movement arrows** in the
-wall's Configuration and set **Arrow transparency**; every configured cell then draws left, right, up and
+wall's Configuration, set **Arrow transparency** and choose an **Arrow step**; every configured cell then
+draws left, right, up and
 down buttons for its own camera. The arrows use the camera's ONVIF or Xiaomi control settings.
 
 The folder's widgets are not deleted when you switch views. While the wall is active they are hidden,
@@ -239,6 +242,11 @@ camera --HTTP/RTSP--> plugin (one producer per camera) --multipart MJPEG--> 127.
   its own element, so a transform can only move the cropped picture, not reveal the hidden part.
 - ONVIF discovery follows the standard WS-Discovery and WS-Security flow and is covered by protocol
   tests. A real ONVIF camera has not been used yet to verify every vendor's dialect.
+- A squeezed picture means the camera is sending an anamorphic frame: Dahua and Amcrest sub streams are
+  704x480 or 640x480 frames that carry a 16:9 picture, which VLC and the vendor app unsqueeze but a JPEG
+  cannot describe. An RTSP camera is corrected by the plugin, which scales the frame to the stream's own
+  display aspect. A camera added as a JPEG snapshot or MJPEG URL sends finished frames, so choose a 16:9
+  stream in the camera's own settings, or its main stream.
 - HTTP digest authentication is not supported, only basic. Use a local restreamer such as go2rtc if
   the camera insists on digest.
 - No talk-back, no recordings and no motion notifications. Camera controls are limited to the move, stop

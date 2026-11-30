@@ -69,8 +69,22 @@ public sealed class FrameSourceTests
 		Assert.That(arguments, Does.Contain("-rtsp_transport"));
 		Assert.That(arguments, Does.Contain("tcp"));
 		Assert.That(arguments, Does.Contain("rtsp://192.168.1.30/live/ch00_0"));
-		Assert.That(arguments, Does.Contain("scale=640:-2"));
 		Assert.That(arguments, Does.Contain("pipe:1"));
+	}
+
+	[Test]
+	public void The_ffmpeg_arguments_keep_the_shape_the_camera_means()
+	{
+		// An anamorphic frame has to be scaled to its display aspect, or the MJPEG output is squeezed.
+		Assert.Multiple(() =>
+		{
+			Assert.That(
+				RtspFrameSource.ScaleFilter(640),
+				Is.EqualTo("scale=w=640:h=trunc(ow/dar/2)*2,setsar=1"));
+			Assert.That(
+				RtspFrameSource.ScaleFilter(0),
+				Is.EqualTo("scale=w=iw:h=trunc(ow/dar/2)*2,setsar=1"));
+		});
 	}
 
 	[Test]

@@ -109,6 +109,12 @@
   <data name="Widgets.Camera.Config.ControlsOpacityDescription" xml:space="preserve">
     <value>0 hides the arrows completely, 100 keeps them solid.</value>
   </data>
+  <data name="Widgets.Camera.Config.ControlStep" xml:space="preserve">
+    <value>Arrow step</value>
+  </data>
+  <data name="Widgets.Camera.Config.ControlStepDescription" xml:space="preserve">
+    <value>How far one arrow press moves the camera. Keep it low for fine aiming.</value>
+  </data>
   <data name="Widgets.Camera.Config.PressScript" xml:space="preserve">
     <value>Press script</value>
   </data>
@@ -456,6 +462,12 @@
   </data>
   <data name="Actions.Control.Camera" xml:space="preserve">
     <value>Camera</value>
+  </data>
+  <data name="Actions.Control.Amount" xml:space="preserve">
+    <value>Move amount</value>
+  </data>
+  <data name="Actions.Control.AmountDescription" xml:space="preserve">
+    <value>How far one press moves the camera. A Xiaomi camera takes one motor step per unit; an ONVIF camera moves for about a tenth of a second per unit and then stops.</value>
   </data>
   <data name="Actions.Control.CameraDescription" xml:space="preserve">
     <value>The camera to control. Leave it on the pressed widget to use the camera of the camera tile that ran the action.</value>

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using IpCamera.Actions;
 using IpCamera.Cameras;
 using MacroDeck.Localization;
 using MacroDeck.Ui.Components;
@@ -42,6 +43,7 @@ internal static class CameraWallView
 			control is not null;
 		var controlsOpacity =
 			Math.Clamp(ReadNumber(configuration, CameraWidget.ControlsOpacityKey, 60), 0, 100) / 100.0;
+		var controlStep = CameraWidget.ReadControlStep(configuration);
 
 		var cells = cameras
 			.Select((camera, index) => Cell(
@@ -51,6 +53,7 @@ internal static class CameraWallView
 				index,
 				controlsEnabled ? findCamera : null,
 				controlsOpacity,
+				controlStep,
 				control,
 				openTargets))
 			.ToList();
@@ -98,13 +101,14 @@ internal static class CameraWallView
 		};
 	}
 
-	internal static (bool Controls, double Opacity) ReadControls(JsonElement configuration)
+	internal static (bool Controls, double Opacity, int Step) ReadControls(JsonElement configuration)
 	{
 		configuration = Normalize(configuration);
 
 		return (
 			ReadBool(configuration, CameraWidget.ControlsKey),
-			Math.Clamp(ReadNumber(configuration, CameraWidget.ControlsOpacityKey, 60), 0, 100) / 100.0);
+			Math.Clamp(ReadNumber(configuration, CameraWidget.ControlsOpacityKey, 60), 0, 100) / 100.0,
+			CameraWidget.ReadControlStep(configuration));
 	}
 
 	public static UiElement BuildConfiguration(JsonElement configuration)
@@ -120,6 +124,7 @@ internal static class CameraWallView
 		var controls = new UiState<bool>(ReadBool(configuration, CameraWidget.ControlsKey));
 		var controlsOpacity = new UiState<double>(
 			Math.Clamp(ReadNumber(configuration, CameraWidget.ControlsOpacityKey, 60), 0, 100));
+		var controlStep = new UiState<double>(CameraWidget.ReadControlStep(configuration));
 
 		return new UiConfigStack
 		{
@@ -190,6 +195,17 @@ internal static class CameraWallView
 					Step = 5,
 					ShowSlider = true,
 					Binding = Bind.To(controlsOpacity)
+				},
+				new UiNumberInput
+				{
+					Key = CameraWidget.ControlStepKey,
+					Label = Strings.Widgets.Camera.Config.ControlStep(),
+					Description = Strings.Widgets.Camera.Config.ControlStepDescription(),
+					Min = CameraControl.MinAmount,
+					Max = CameraControl.MaxAmount,
+					Step = 1,
+					ShowSlider = true,
+					Binding = Bind.To(controlStep)
 				}
 			]
 		};
@@ -214,6 +230,7 @@ internal static class CameraWallView
 		int index,
 		Func<string, CameraDefinition?>? findCamera,
 		double controlsOpacity,
+		int controlStep,
 		CameraControlHandler? control,
 		Dictionary<string, string>? openTargets)
 	{
@@ -251,6 +268,7 @@ internal static class CameraWallView
 		{
 			children.Add(CameraWidget.ArrowPad(
 				camera!,
+				controlStep,
 				controlsOpacity,
 				control,
 				$"w{index}"));

@@ -112,14 +112,9 @@ internal sealed class RtspFrameSource(FfmpegLocator ffmpeg, CameraDefinition cam
 			"-rtsp_transport", camera.RtspTransport,
 			"-i", BuildInputUrl(camera),
 			"-an",
-			"-r", camera.FramesPerSecond.ToString(System.Globalization.CultureInfo.InvariantCulture)
+			"-r", camera.FramesPerSecond.ToString(System.Globalization.CultureInfo.InvariantCulture),
+			"-vf", ScaleFilter(camera.MaxWidth)
 		};
-
-		if (camera.MaxWidth > 0)
-		{
-			arguments.Add("-vf");
-			arguments.Add($"scale={camera.MaxWidth}:-2");
-		}
 
 		arguments.Add("-f");
 		arguments.Add("mjpeg");
@@ -128,6 +123,21 @@ internal sealed class RtspFrameSource(FfmpegLocator ffmpeg, CameraDefinition cam
 		arguments.Add("pipe:1");
 
 		return arguments;
+	}
+
+	/// <summary>
+	/// A JPEG carries no pixel aspect ratio, so an anamorphic camera would arrive squeezed: Dahua and
+	/// Amcrest sub streams report a 4:3 frame with a 4:3 pixel aspect for a 16:9 picture, and VLC or a
+	/// phone app unsqueeze it while a browser player cannot. Scaling to the width and letting the height
+	/// come from the stream's own display aspect gives square pixels of the shape the camera means.
+	/// </summary>
+	internal static string ScaleFilter(int maxWidth)
+	{
+		var width = maxWidth > 0
+			? maxWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)
+			: "iw";
+
+		return $"scale=w={width}:h=trunc(ow/dar/2)*2,setsar=1";
 	}
 
 	private static string BuildInputUrl(CameraDefinition camera)

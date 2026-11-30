@@ -18,16 +18,27 @@ namespace IpCamera.Actions;
 internal sealed class CameraControlAction : IActionDefinition, IDynamicOptionsActionDefinition
 {
 	private const string CameraParameter = "camera";
+	private const string AmountParameter = "amount";
 
-	private static readonly IReadOnlyList<ActionParameter> _parameters =
-	[
-		ActionParameter.DynamicChoice(
-			CameraParameter,
-			label: Strings.Actions.Control.Camera(),
-			description: Strings.Actions.Control.CameraDescription(),
-			placeholder: Strings.Actions.Control.PressedWidget(),
-			required: false)
-	];
+	private static readonly ActionParameter _cameraParameter = ActionParameter.DynamicChoice(
+		CameraParameter,
+		label: Strings.Actions.Control.Camera(),
+		description: Strings.Actions.Control.CameraDescription(),
+		placeholder: Strings.Actions.Control.PressedWidget(),
+		required: false);
+
+	private static readonly ActionParameter _amountParameter = ActionParameter.Slider(
+		AmountParameter,
+		CameraControl.MinAmount,
+		CameraControl.MaxAmount,
+		label: Strings.Actions.Control.Amount(),
+		description: Strings.Actions.Control.AmountDescription(),
+		defaultValue: CameraControl.DefaultAmount);
+
+	private static readonly IReadOnlyList<ActionParameter> _moveParameters =
+		[_cameraParameter, _amountParameter];
+
+	private static readonly IReadOnlyList<ActionParameter> _parameters = [_cameraParameter];
 
 	private readonly string _id;
 	private readonly LocalizedText _name;
@@ -67,7 +78,8 @@ internal sealed class CameraControlAction : IActionDefinition, IDynamicOptionsAc
 
 	public LocalizedText Description => _description;
 
-	public IReadOnlyList<ActionParameter> Parameters => _parameters;
+	// Only a move has a distance to choose; stop and the night vision modes are all or nothing.
+	public IReadOnlyList<ActionParameter> Parameters => _operation.IsMove() ? _moveParameters : _parameters;
 
 	public IActionExecutor CreateExecutor()
 	{
@@ -179,10 +191,30 @@ internal sealed class CameraControlAction : IActionDefinition, IDynamicOptionsAc
 			return await CameraControl.ExecuteAsync(
 				camera.Definition!,
 				action._operation,
+				ReadAmount(context),
 				action._onvif,
 				action._miio,
 				action._logger,
 				context.CancellationToken).ConfigureAwait(false);
+		}
+
+		private static int ReadAmount(ActionExecutionContext context)
+		{
+			var value = context.Parameters.TryGetValue(AmountParameter, out var raw) ? raw : null;
+			var number = value switch
+			{
+				double typed => typed,
+				int typed => typed,
+				long typed => typed,
+				string text when double.TryParse(
+					text,
+					System.Globalization.NumberStyles.Float,
+					System.Globalization.CultureInfo.InvariantCulture,
+					out var parsed) => parsed,
+				_ => CameraControl.DefaultAmount
+			};
+
+			return Math.Clamp((int)Math.Round(number), CameraControl.MinAmount, CameraControl.MaxAmount);
 		}
 
 		private async Task<CameraSelection> ResolveCameraAsync(ActionExecutionContext context)
@@ -278,14 +310,29 @@ internal sealed class CameraControlAction : IActionDefinition, IDynamicOptionsAc
 /// </summary>
 internal static class CameraControl
 {
+	public const int MinAmount = 1;
+	public const int MaxAmount = 10;
+	public const int DefaultAmount = 3;
+
+	/// <summary>
+	/// One unit of movement. A Xiaomi camera moves a single motor step per unit; ONVIF has no relative
+	/// move in the profile every camera accepts, so a unit is how long ContinuousMove runs before Stop.
+	/// </summary>
+	private static readonly TimeSpan _unitDuration = TimeSpan.FromMilliseconds(120);
+
+	private static readonly TimeSpan _stepPause = TimeSpan.FromMilliseconds(150);
+
 	public static async Task<ActionResult> ExecuteAsync(
 		CameraDefinition camera,
 		CameraControlOperation operation,
+		int amount,
 		IOnvifClient onvif,
 		IMiioClient miio,
 		ILogger logger,
 		CancellationToken cancellationToken)
 	{
+		var steps = Math.Clamp(amount, MinAmount, MaxAmount);
+
 		return camera.Control switch
 		{
 			CameraControlKind.None => ActionResult.Failed(
@@ -294,12 +341,14 @@ internal static class CameraControl
 			CameraControlKind.Xiaomi => await ControlXiaomiAsync(
 				camera,
 				operation,
+				steps,
 				miio,
 				logger,
 				cancellationToken).ConfigureAwait(false),
 			_ => await ControlOnvifAsync(
 				camera,
 				operation,
+				steps,
 				onvif,
 				cancellationToken).ConfigureAwait(false)
 		};
@@ -308,6 +357,7 @@ internal static class CameraControl
 	private static async Task<ActionResult> ControlXiaomiAsync(
 		CameraDefinition camera,
 		CameraControlOperation operation,
+		int steps,
 		IMiioClient miio,
 		ILogger logger,
 		CancellationToken cancellationToken)
@@ -330,30 +380,58 @@ internal static class CameraControl
 			return ActionResult.Success();
 		}
 
-		var result = operation switch
+		if (operation is CameraControlOperation.NightAuto
+			or CameraControlOperation.NightOff
+			or CameraControlOperation.NightOn)
 		{
-			CameraControlOperation.MoveLeft => await miio.SetMotorAsync(endpoint, 1, cancellationToken)
-				.ConfigureAwait(false),
-			CameraControlOperation.MoveRight => await miio.SetMotorAsync(endpoint, 2, cancellationToken)
-				.ConfigureAwait(false),
-			CameraControlOperation.MoveUp => await miio.SetMotorAsync(endpoint, 3, cancellationToken)
-				.ConfigureAwait(false),
-			CameraControlOperation.MoveDown => await miio.SetMotorAsync(endpoint, 4, cancellationToken)
-				.ConfigureAwait(false),
-			CameraControlOperation.NightAuto => await miio.SetNightModeAsync(endpoint, 0, cancellationToken)
-				.ConfigureAwait(false),
-			CameraControlOperation.NightOff => await miio.SetNightModeAsync(endpoint, 1, cancellationToken)
-				.ConfigureAwait(false),
-			CameraControlOperation.NightOn => await miio.SetNightModeAsync(endpoint, 2, cancellationToken)
-				.ConfigureAwait(false),
-			_ => MiioResult.Failure("unsupported operation")
-		};
+			var mode = operation switch
+			{
+				CameraControlOperation.NightAuto => 0,
+				CameraControlOperation.NightOff => 1,
+				_ => 2
+			};
 
-		if (result.Succeeded)
-		{
-			return ActionResult.Success();
+			var nightResult = await miio
+				.SetNightModeAsync(endpoint, mode, cancellationToken)
+				.ConfigureAwait(false);
+
+			return nightResult.Succeeded
+				? ActionResult.Success()
+				: Failed(camera, operation, nightResult, logger);
 		}
 
+		var motor = operation switch
+		{
+			CameraControlOperation.MoveLeft => 1,
+			CameraControlOperation.MoveRight => 2,
+			CameraControlOperation.MoveUp => 3,
+			_ => 4
+		};
+
+		// The device moves one fixed step per command, so a larger amount is more commands.
+		for (var step = 0; step < steps; step++)
+		{
+			if (step > 0)
+			{
+				await Task.Delay(_stepPause, cancellationToken).ConfigureAwait(false);
+			}
+
+			var result = await miio.SetMotorAsync(endpoint, motor, cancellationToken).ConfigureAwait(false);
+			if (!result.Succeeded)
+			{
+				return Failed(camera, operation, result, logger);
+			}
+		}
+
+		return ActionResult.Success();
+	}
+
+	private static ActionResult Failed(
+		CameraDefinition camera,
+		CameraControlOperation operation,
+		MiioResult result,
+		ILogger logger)
+	{
 		logger.Information(
 			"Xiaomi control {Operation} on {Camera} failed: {Reason}",
 			operation,
@@ -368,6 +446,7 @@ internal static class CameraControl
 	private static async Task<ActionResult> ControlOnvifAsync(
 		CameraDefinition camera,
 		CameraControlOperation operation,
+		int steps,
 		IOnvifClient onvif,
 		CancellationToken cancellationToken)
 	{
@@ -380,16 +459,14 @@ internal static class CameraControl
 			camera.Name,
 			null);
 
+		if (operation.IsMove())
+		{
+			return await MoveOnvifAsync(camera, operation, steps, device, onvif, cancellationToken)
+				.ConfigureAwait(false);
+		}
+
 		var succeeded = operation switch
 		{
-			CameraControlOperation.MoveLeft => await onvif.MoveAsync(
-				device, camera.Username, camera.Password, "left", 0.5, cancellationToken).ConfigureAwait(false),
-			CameraControlOperation.MoveRight => await onvif.MoveAsync(
-				device, camera.Username, camera.Password, "right", 0.5, cancellationToken).ConfigureAwait(false),
-			CameraControlOperation.MoveUp => await onvif.MoveAsync(
-				device, camera.Username, camera.Password, "up", 0.5, cancellationToken).ConfigureAwait(false),
-			CameraControlOperation.MoveDown => await onvif.MoveAsync(
-				device, camera.Username, camera.Password, "down", 0.5, cancellationToken).ConfigureAwait(false),
 			CameraControlOperation.Stop => await onvif.StopAsync(
 				device, camera.Username, camera.Password, cancellationToken).ConfigureAwait(false),
 			CameraControlOperation.NightAuto => await onvif.SetIrAsync(
@@ -402,6 +479,59 @@ internal static class CameraControl
 		};
 
 		return succeeded
+			? ActionResult.Success()
+			: ActionResult.Failed(
+				ActionErrorCodes.Unavailable,
+				Strings.Actions.Control.Failed());
+	}
+
+	/// <summary>
+	/// ContinuousMove carries a speed, not a distance, so the amount becomes how long the camera keeps
+	/// moving. The stop runs even after the press was cancelled: leaving it out would leave the camera
+	/// panning until the user found the stop button.
+	/// </summary>
+	private static async Task<ActionResult> MoveOnvifAsync(
+		CameraDefinition camera,
+		CameraControlOperation operation,
+		int steps,
+		OnvifDevice device,
+		IOnvifClient onvif,
+		CancellationToken cancellationToken)
+	{
+		var direction = operation switch
+		{
+			CameraControlOperation.MoveLeft => "left",
+			CameraControlOperation.MoveRight => "right",
+			CameraControlOperation.MoveUp => "up",
+			_ => "down"
+		};
+
+		var moved = await onvif
+			.MoveAsync(device, camera.Username, camera.Password, direction, 0.5, cancellationToken)
+			.ConfigureAwait(false);
+
+		if (!moved)
+		{
+			return ActionResult.Failed(
+				ActionErrorCodes.Unavailable,
+				Strings.Actions.Control.Failed());
+		}
+
+		try
+		{
+			await Task.Delay(_unitDuration * steps, cancellationToken).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException)
+		{
+			// The camera still has to be told to stop.
+		}
+
+		using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+		var stopped = await onvif
+			.StopAsync(device, camera.Username, camera.Password, budget.Token)
+			.ConfigureAwait(false);
+
+		return stopped
 			? ActionResult.Success()
 			: ActionResult.Failed(
 				ActionErrorCodes.Unavailable,
@@ -433,4 +563,16 @@ internal enum CameraControlOperation
 	NightAuto,
 	NightOn,
 	NightOff
+}
+
+internal static class CameraControlOperations
+{
+	/// <summary>Whether the operation moves the camera and therefore has a distance to choose.</summary>
+	public static bool IsMove(this CameraControlOperation operation)
+	{
+		return operation is CameraControlOperation.MoveLeft
+			or CameraControlOperation.MoveRight
+			or CameraControlOperation.MoveUp
+			or CameraControlOperation.MoveDown;
+	}
 }

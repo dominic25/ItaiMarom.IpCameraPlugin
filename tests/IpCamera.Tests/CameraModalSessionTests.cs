@@ -29,7 +29,7 @@ public sealed class CameraModalSessionTests
 			surface,
 			ProviderId,
 			_ => new StubStream(camera),
-			(_, _, _) => Task.CompletedTask);
+			(_, _, _, _) => Task.CompletedTask);
 		var origin = new StubOrigin();
 
 		await using var session = new CameraModalSession(
@@ -56,7 +56,7 @@ public sealed class CameraModalSessionTests
 			surface,
 			ProviderId,
 			_ => new StubStream(camera),
-			(_, _, _) => Task.CompletedTask);
+			(_, _, _, _) => Task.CompletedTask);
 		var origin = new StubOrigin();
 		var scripts = new StubScripts();
 

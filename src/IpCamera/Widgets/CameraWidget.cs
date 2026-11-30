@@ -26,6 +26,7 @@ namespace IpCamera.Widgets;
 internal delegate Task CameraControlHandler(
 	string cameraId,
 	CameraControlOperation operation,
+	int amount,
 	CancellationToken cancellationToken);
 
 /// <summary>The widget type the plugin offers, its picker sample, its live view and its editor.</summary>
@@ -39,6 +40,7 @@ internal static class CameraWidget
 	public const string OverlayBackgroundKey = "overlayBackground";
 	public const string ControlsKey = "controls";
 	public const string ControlsOpacityKey = "controlsOpacity";
+	public const string ControlStepKey = "controlStep";
 	public const string PressScriptKey = "pressScript";
 	public const string LayoutKey = "layout";
 	public const string Camera2Key = "camera2";
@@ -66,6 +68,7 @@ internal static class CameraWidget
 		    "overlayBackground": { "type": "number" },
 		    "controls": { "type": "boolean" },
 		    "controlsOpacity": { "type": "number" },
+		    "controlStep": { "type": "number" },
 		    "pressScript": { "type": "string" },
 		    "flows": { "type": "array" },
 		    "backgroundColor": { "type": "string" },
@@ -87,7 +90,7 @@ internal static class CameraWidget
 			TypeId,
 			Strings.Widgets.Camera.Name(),
 			Strings.Widgets.Camera.Description(),
-			DefaultData: $$"""{"{{CameraKey}}":"","{{FitKey}}":"{{FitCover}}","{{OverlayKey}}":true,"{{OverlayBackgroundKey}}":0,"{{ControlsKey}}":false,"{{ControlsOpacityKey}}":60,"{{PressScriptKey}}":"","{{LayoutKey}}":"{{LayoutSingle}}"}""",
+			DefaultData: $$"""{"{{CameraKey}}":"","{{FitKey}}":"{{FitCover}}","{{OverlayKey}}":true,"{{OverlayBackgroundKey}}":0,"{{ControlsKey}}":false,"{{ControlsOpacityKey}}":60,"{{ControlStepKey}}":{{CameraControl.DefaultAmount}},"{{PressScriptKey}}":"","{{LayoutKey}}":"{{LayoutSingle}}"}""",
 			DataSchema: DataSchema,
 			HasConfiguration: true)
 		{
@@ -128,6 +131,7 @@ internal static class CameraWidget
 				new Dictionary<string, string>(),
 				false,
 				0.6,
+				CameraControl.DefaultAmount,
 				null);
 		}
 
@@ -140,6 +144,7 @@ internal static class CameraWidget
 		var controlsEnabled = ReadBool(data, ControlsKey) && control is not null;
 		var pressEnabled = controlsEnabled || !string.IsNullOrEmpty(pressScript);
 		var controlsOpacity = Math.Clamp(ReadNumber(data, ControlsOpacityKey, 60), 0, 100) / 100.0;
+		var controlStep = ReadControlStep(data);
 
 		UiElement content;
 		CameraOverlay? overlay = null;
@@ -157,6 +162,7 @@ internal static class CameraWidget
 				pressEnabled ? openTargets : null,
 				controlsEnabled,
 				controlsOpacity,
+				controlStep,
 				control);
 		}
 		else
@@ -186,7 +192,7 @@ internal static class CameraWidget
 
 			if (controlsEnabled && findStream?.Invoke(cameraId) is not null)
 			{
-				arrows = ArrowPad(cameraId, controlsOpacity, control!, "arrows");
+				arrows = ArrowPad(cameraId, controlStep, controlsOpacity, control!, "arrows");
 			}
 		}
 
@@ -236,6 +242,7 @@ internal static class CameraWidget
 			openTargets,
 			controlsEnabled,
 			controlsOpacity,
+			controlStep,
 			pressScript);
 	}
 
@@ -260,6 +267,7 @@ internal static class CameraWidget
 		Dictionary<string, string>? openTargets,
 		bool controlsEnabled,
 		double controlsOpacity,
+		int controlStep,
 		CameraControlHandler? control)
 	{
 		string?[] cameras = layout == LayoutSplit
@@ -290,6 +298,7 @@ internal static class CameraWidget
 				openTargets,
 				controlsEnabled ? findStream : null,
 				controlsOpacity,
+				controlStep,
 				control))
 			.ToList();
 
@@ -342,6 +351,7 @@ internal static class CameraWidget
 		Dictionary<string, string>? openTargets,
 		Func<string, IFrameStream?>? controlsFinder,
 		double controlsOpacity,
+		int controlStep,
 		CameraControlHandler? control)
 	{
 		if (string.IsNullOrEmpty(cameraId))
@@ -384,7 +394,7 @@ internal static class CameraWidget
 		if (control is not null &&
 			controlsFinder?.Invoke(cameraId) is not null)
 		{
-			children.Add(ArrowPad(cameraId, controlsOpacity, control, $"c{index}"));
+			children.Add(ArrowPad(cameraId, controlStep, controlsOpacity, control, $"c{index}"));
 		}
 
 		if (children.Count == 1)
@@ -402,6 +412,7 @@ internal static class CameraWidget
 
 	internal static UiStack ArrowPad(
 		string cameraId,
+		int step,
 		double opacity,
 		CameraControlHandler control,
 		string keyPrefix)
@@ -416,7 +427,7 @@ internal static class CameraWidget
 				ArrowRow(
 					keyPrefix + "-top",
 					UiComponentJustify.Center,
-					Arrow(keyPrefix + "-up", "\u25B2", cameraId, CameraControlOperation.MoveUp, opacity, control)),
+					Arrow(keyPrefix + "-up", "\u25B2", cameraId, CameraControlOperation.MoveUp, step, opacity, control)),
 				new UiStack
 				{
 					Key = keyPrefix + "-middle",
@@ -427,14 +438,14 @@ internal static class CameraWidget
 					Padding = 0.02,
 					Children =
 					[
-						Arrow(keyPrefix + "-left", "\u25C0", cameraId, CameraControlOperation.MoveLeft, opacity, control),
-						Arrow(keyPrefix + "-right", "\u25B6", cameraId, CameraControlOperation.MoveRight, opacity, control)
+						Arrow(keyPrefix + "-left", "\u25C0", cameraId, CameraControlOperation.MoveLeft, step, opacity, control),
+						Arrow(keyPrefix + "-right", "\u25B6", cameraId, CameraControlOperation.MoveRight, step, opacity, control)
 					]
 				},
 				ArrowRow(
 					keyPrefix + "-bottom",
 					UiComponentJustify.Center,
-					Arrow(keyPrefix + "-down", "\u25BC", cameraId, CameraControlOperation.MoveDown, opacity, control))
+					Arrow(keyPrefix + "-down", "\u25BC", cameraId, CameraControlOperation.MoveDown, step, opacity, control))
 			]
 		};
 	}
@@ -457,6 +468,7 @@ internal static class CameraWidget
 		string glyph,
 		string cameraId,
 		CameraControlOperation operation,
+		int step,
 		double opacity,
 		CameraControlHandler control)
 	{
@@ -476,7 +488,7 @@ internal static class CameraWidget
 				[
 					UiEventHandler.OnAsync(
 						UiComponentEvents.Press,
-						cancellationToken => control(cameraId, operation, cancellationToken))
+						cancellationToken => control(cameraId, operation, step, cancellationToken))
 				],
 				Children =
 				[
@@ -526,10 +538,11 @@ internal static class CameraWidget
 			storedControls.ValueKind != JsonValueKind.False;
 		var controlsOpacity =
 			Math.Clamp(ReadNumber(data, ControlsOpacityKey, 60), 0, 100) / 100.0;
+		var controlStep = ReadControlStep(data);
 
 		if (wantsControls && control is not null && findCamera?.Invoke(cameraId) is not null)
 		{
-			children.Add(ArrowPad(cameraId, controlsOpacity, control, "modal"));
+			children.Add(ArrowPad(cameraId, controlStep, controlsOpacity, control, "modal"));
 		}
 
 		return new UiStack
@@ -589,6 +602,7 @@ internal static class CameraWidget
 		var controls = new UiState<bool>(ReadBool(data, ControlsKey));
 		var controlsOpacity = new UiState<double>(
 			Math.Clamp(ReadNumber(data, ControlsOpacityKey, 60), 0, 100));
+		var controlStep = new UiState<double>(ReadControlStep(data));
 		var pressScript = new UiState<string>(ReadString(data, PressScriptKey) ?? string.Empty);
 		var scriptOptions = BuildScriptOptions(scripts);
 		var flows = new UiState<JsonElement>(
@@ -702,6 +716,17 @@ internal static class CameraWidget
 						Step = 5,
 						ShowSlider = true,
 						Binding = Bind.To(controlsOpacity)
+					},
+					new UiNumberInput
+					{
+						Key = ControlStepKey,
+						Label = Strings.Widgets.Camera.Config.ControlStep(),
+						Description = Strings.Widgets.Camera.Config.ControlStepDescription(),
+						Min = CameraControl.MinAmount,
+						Max = CameraControl.MaxAmount,
+						Step = 1,
+						ShowSlider = true,
+						Binding = Bind.To(controlStep)
 					},
 					new UiChoiceInput
 					{
@@ -828,6 +853,14 @@ internal static class CameraWidget
 				: fallback;
 	}
 
+	internal static int ReadControlStep(JsonElement data)
+	{
+		return Math.Clamp(
+			(int)Math.Round(ReadNumber(data, ControlStepKey, CameraControl.DefaultAmount)),
+			CameraControl.MinAmount,
+			CameraControl.MaxAmount);
+	}
+
 	private static string ReadLayout(JsonElement data)
 	{
 		return ReadString(data, LayoutKey) switch
@@ -846,6 +879,7 @@ internal sealed record CameraWidgetView(
 	IReadOnlyDictionary<string, string> OpenTargets,
 	bool Controls,
 	double ControlsOpacity,
+	int ControlStep,
 	string? PressScript);
 
 /// <summary>The small status pill drawn over the picture: a live dot and the age of the last frame.</summary>
