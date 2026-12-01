@@ -179,6 +179,10 @@ items.
   gave 1280x960 with a 0.750 marker, a forced 16:9 gave 1280x720 with 1.000. A snapshot camera is refused
   the setting, because every poll would need its own ffmpeg run.
 
+  Deliberately **no vendor heuristics**: a 704x480 or 640x480 frame is not assumed to be a squeezed 16:9
+  picture, because that would stretch a camera that really is 4:3. Auto stays strict and the override is
+  the answer, so nothing in the code names a camera model or a stream shape.
+
 - [ ] **An aspect override for a snapshot camera** (issue #6)
   The one kind left out: each poll is a single finished JPEG, so correcting it means an ffmpeg run per
   frame. A pipe-fed filter (`-f image2pipe`) would hold one process per camera; decide whether that cost
