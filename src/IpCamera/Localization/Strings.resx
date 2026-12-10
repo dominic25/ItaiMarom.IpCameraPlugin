@@ -94,6 +94,9 @@
   <data name="Widgets.Camera.Config.RotateSeconds" xml:space="preserve">
     <value>Seconds per camera</value>
   </data>
+  <data name="Widgets.Camera.Config.RotateNeedsSecondCamera" xml:space="preserve">
+    <value>Choose a second camera above to rotate through more than one. With one camera the tile just shows it.</value>
+  </data>
   <data name="Widgets.Camera.Config.RotateSecondsDescription" xml:space="preserve">
     <value>How long the tile shows each camera before moving to the next. 3 to 120 seconds.</value>
   </data>

@@ -1205,6 +1205,25 @@ public sealed class CameraWidgetTests
 		});
 	}
 
+	[Test]
+	public void The_rotate_switch_is_greyed_out_until_a_second_camera_is_picked()
+	{
+		var alone = Surface(new { camera = "camera-1" });
+		var withSecond = Surface(new { camera = "camera-1", camera2 = "camera-2" });
+
+		using var aloneView = new UiView(alone, CameraWidget.BuildConfiguration(alone));
+		using var pairView = new UiView(withSecond, CameraWidget.BuildConfiguration(withSecond));
+
+		var aloneSwitch = FindId(aloneView.Tree.Root, CameraWidget.RotateKey);
+		var pairSwitch = FindId(pairView.Tree.Root, CameraWidget.RotateKey);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(aloneSwitch!.Properties["disabled"].GetBoolean(), Is.True);
+			Assert.That(pairSwitch!.Properties["disabled"].GetBoolean(), Is.False);
+		});
+	}
+
 	private static void CollectHeadings(UiNode node, List<string> into)
 	{
 		if (node.Type == "heading")

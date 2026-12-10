@@ -745,8 +745,11 @@ internal static class CameraWidget
 					{
 						Key = RotateKey,
 						Label = Strings.Widgets.Camera.Config.Rotate(),
-						Description = Strings.Widgets.Camera.Config.RotateDescription(),
+						Description = UiText.FromLocalized(() => HasSecondCamera(camera2, camera3, camera4)
+							? Strings.Widgets.Camera.Config.RotateDescription()
+							: Strings.Widgets.Camera.Config.RotateNeedsSecondCamera()),
 						Binding = Bind.To(rotate),
+						Disabled = UiValue.From(() => !HasSecondCamera(camera2, camera3, camera4)),
 						VisibleWhen = VisibleForLayout(layout, LayoutSingle)
 					},
 					new UiNumberInput
@@ -1036,6 +1039,20 @@ internal static class CameraWidget
 		return cycler is not null
 			? cycler.ListedCameras.Any(camera => findStream(camera) is not null)
 			: singleCamera is not null && findStream(singleCamera) is not null;
+	}
+
+	/// <summary>
+	/// Whether a rotation list has anything to rotate to. Read from the camera states so the switch, and the
+	/// sentence under it, follow what the user picks in the form rather than the widget's saved data.
+	/// </summary>
+	private static bool HasSecondCamera(
+		UiState<string> camera2,
+		UiState<string> camera3,
+		UiState<string> camera4)
+	{
+		return !string.IsNullOrEmpty(camera2.Value) ||
+			!string.IsNullOrEmpty(camera3.Value) ||
+			!string.IsNullOrEmpty(camera4.Value);
 	}
 
 	/// <summary>
