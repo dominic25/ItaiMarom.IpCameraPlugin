@@ -201,7 +201,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 				UiFolderSurfaceAttributes.Configuration,
 				out var stored) ? stored : default;
 
-			var openTargets = new Dictionary<string, string>(StringComparer.Ordinal);
+			var openTargets = new Dictionary<string, Func<string?>>(StringComparer.Ordinal);
 			var wall = CameraWallView.Build(
 				configuration,
 				_providerQualifiedId,
@@ -270,6 +270,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 				providerId,
 				_registry.Find,
 				ControlCameraAsync);
+			var cycler = view.Cycle;
 			return new CameraModalSession(
 				new UiView(surface, view.Root),
 				view.OpenTargets,
@@ -281,10 +282,13 @@ internal sealed class PluginIntegration : IPluginIntegration,
 				surface.Attributes.TryGetValue(UiWidgetSurfaceAttributes.WidgetId, out var widgetId)
 					? widgetId.GetString()
 					: null,
-				view.Overlays.Count == 0
+				view.Overlays.Count == 0 && cycler is null
 					? null
 					: () =>
 					{
+						// The camera moves first, so the overlay and the arrows describe the one now on screen.
+						cycler?.Advance();
+
 						foreach (var overlay in view.Overlays)
 						{
 							overlay.Update();

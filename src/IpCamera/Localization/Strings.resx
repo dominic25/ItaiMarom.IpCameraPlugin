@@ -70,6 +70,15 @@
   <data name="Widgets.Camera.Config.LayoutGrid" xml:space="preserve">
     <value>Four cameras</value>
   </data>
+  <data name="Widgets.Camera.Config.LayoutCycle" xml:space="preserve">
+    <value>Rotating</value>
+  </data>
+  <data name="Widgets.Camera.Config.CycleSeconds" xml:space="preserve">
+    <value>Seconds per camera</value>
+  </data>
+  <data name="Widgets.Camera.Config.CycleSecondsDescription" xml:space="preserve">
+    <value>How long a rotating tile shows each camera before moving to the next. Only the camera on screen is opened, so the others cost nothing while they wait.</value>
+  </data>
   <data name="Widgets.Camera.Config.Camera2" xml:space="preserve">
     <value>Camera 2</value>
   </data>
@@ -80,10 +89,10 @@
     <value>Camera 4</value>
   </data>
   <data name="Widgets.Camera.Config.Camera2Description" xml:space="preserve">
-    <value>Used by the two-camera and four-camera layouts.</value>
+    <value>Used by the two-camera, four-camera and rotating layouts.</value>
   </data>
   <data name="Widgets.Camera.Config.Camera34Description" xml:space="preserve">
-    <value>Used by the four-camera layout.</value>
+    <value>Used by the four-camera and rotating layouts.</value>
   </data>
   <data name="Widgets.Camera.Config.Overlay" xml:space="preserve">
     <value>Status overlay</value>

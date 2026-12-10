@@ -171,17 +171,19 @@ public sealed class CameraWallViewTests
 	public void Every_configured_cell_opens_its_own_camera()
 	{
 		var config = JsonSerializer.SerializeToElement(new { camera1 = "camera-1", camera2 = "camera-2", columns = "2" });
-		var targets = new Dictionary<string, string>(StringComparer.Ordinal);
+		var targets = new Dictionary<string, Func<string?>>(StringComparer.Ordinal);
 
 		using var view = new UiView(Surface(), CameraWallView.Build(config, ProviderId, openTargets: targets));
 
 		Assert.Multiple(() =>
 		{
-			Assert.That(targets, Is.EqualTo(new Dictionary<string, string>
-			{
-				["open-camera-0"] = "camera-1",
-				["open-camera-1"] = "camera-2"
-			}));
+			Assert.That(
+				targets.ToDictionary(pair => pair.Key, pair => pair.Value()),
+				Is.EqualTo(new Dictionary<string, string?>
+				{
+					["open-camera-0"] = "camera-1",
+					["open-camera-1"] = "camera-2"
+				}));
 			Assert.That(ContainsId(view.Tree.Root, "open-camera-0"), Is.True);
 		});
 	}

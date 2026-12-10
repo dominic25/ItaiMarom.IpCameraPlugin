@@ -43,6 +43,7 @@ internal static class CameraWidget
 	public const string ControlStepKey = "controlStep";
 	public const string PressScriptKey = "pressScript";
 	public const string LayoutKey = "layout";
+	public const string CycleSecondsKey = "cycleSeconds";
 	public const string Camera2Key = "camera2";
 	public const string Camera3Key = "camera3";
 	public const string Camera4Key = "camera4";
@@ -50,6 +51,9 @@ internal static class CameraWidget
 	public const string LayoutSingle = "single";
 	public const string LayoutSplit = "split";
 	public const string LayoutGrid = "grid";
+	public const string LayoutCycle = "cycle";
+
+	public const int DefaultCycleSeconds = 10;
 
 	public const string FitContain = "contain";
 	public const string FitCover = "cover";
@@ -63,6 +67,7 @@ internal static class CameraWidget
 		    "camera3": { "type": "string" },
 		    "camera4": { "type": "string" },
 		    "layout": { "type": "string" },
+		    "cycleSeconds": { "type": "number" },
 		    "fit": { "type": "string" },
 		    "overlay": { "type": "boolean" },
 		    "overlayBackground": { "type": "number" },
@@ -90,7 +95,7 @@ internal static class CameraWidget
 			TypeId,
 			Strings.Widgets.Camera.Name(),
 			Strings.Widgets.Camera.Description(),
-			DefaultData: $$"""{"{{CameraKey}}":"","{{FitKey}}":"{{FitCover}}","{{OverlayKey}}":true,"{{OverlayBackgroundKey}}":0,"{{ControlsKey}}":false,"{{ControlsOpacityKey}}":60,"{{ControlStepKey}}":{{CameraControl.DefaultAmount}},"{{PressScriptKey}}":"","{{LayoutKey}}":"{{LayoutSingle}}"}""",
+			DefaultData: $$"""{"{{CameraKey}}":"","{{FitKey}}":"{{FitCover}}","{{OverlayKey}}":true,"{{OverlayBackgroundKey}}":0,"{{ControlsKey}}":false,"{{ControlsOpacityKey}}":60,"{{ControlStepKey}}":{{CameraControl.DefaultAmount}},"{{PressScriptKey}}":"","{{LayoutKey}}":"{{LayoutSingle}}","{{CycleSecondsKey}}":{{DefaultCycleSeconds}}}""",
 			DataSchema: DataSchema,
 			HasConfiguration: true)
 		{
@@ -119,7 +124,13 @@ internal static class CameraWidget
 		CameraControlHandler? control = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
-		var cameraId = ReadString(data, CameraKey);
+		// A rotating tile's list is the four camera fields with the empty ones left out, so its first
+		// camera is whichever field comes first, not necessarily the plain Camera field.
+		var layout = ReadLayout(data);
+		IReadOnlyList<string> cycleCameras = layout == LayoutCycle ? ReadCycleCameras(data) : [];
+		var cameraId = ReadString(data, CameraKey) is { Length: > 0 } named
+			? named
+			: cycleCameras.Count > 0 ? cycleCameras[0] : null;
 
 		if (UiWidgetSurface.IsSampleRequested(surface) ||
 			string.IsNullOrEmpty(providerId) ||
@@ -128,7 +139,7 @@ internal static class CameraWidget
 			return new CameraWidgetView(
 				Placeholder(Strings.Widgets.Camera.NotConfigured()),
 				[],
-				new Dictionary<string, string>(),
+				new Dictionary<string, Func<string?>>(),
 				false,
 				0.6,
 				CameraControl.DefaultAmount,
@@ -137,9 +148,8 @@ internal static class CameraWidget
 
 		var appearance = UiWidgetAppearance.Read(data);
 		var fit = ReadString(data, FitKey) == FitContain ? FitContain : FitCover;
-		var layout = ReadLayout(data);
 		var overlays = new List<CameraOverlay>();
-		var openTargets = new Dictionary<string, string>(StringComparer.Ordinal);
+		var openTargets = new Dictionary<string, Func<string?>>(StringComparer.Ordinal);
 		var pressScript = ReadString(data, PressScriptKey);
 		var controlsEnabled = ReadBool(data, ControlsKey) && control is not null;
 		var pressEnabled = controlsEnabled || !string.IsNullOrEmpty(pressScript);
@@ -149,6 +159,7 @@ internal static class CameraWidget
 		UiElement content;
 		CameraOverlay? overlay = null;
 		UiElement? arrows = null;
+		CameraCycler? cycler = null;
 
 		if (layout is LayoutSplit or LayoutGrid)
 		{
@@ -167,10 +178,21 @@ internal static class CameraWidget
 		}
 		else
 		{
+			// A rotating tile is the single-camera tile with a camera list behind it: the overlay, the arrows
+			// and the press all follow whichever camera the state currently names.
+			if (layout == LayoutCycle)
+			{
+				cycler = new CameraCycler(providerId, cycleCameras, ReadCycleSeconds(data));
+			}
+
+			Func<string?> cameraOnScreen = cycler is null ? () => cameraId : () => cycler.CurrentCameraId;
+
 			content = new UiVideoStream
 			{
 				Key = "stream",
-				Stream = UiValue.Of(new UiVideoStreamReference { Provider = providerId, Id = cameraId }),
+				Stream = cycler is null
+					? UiValue.Of(new UiVideoStreamReference { Provider = providerId, Id = cameraId })
+					: cycler.Stream,
 				Fit = UiValue.Of(fit),
 				Fill = true,
 				Fallback = Placeholder(Strings.Widgets.Camera.UpdateRequired())
@@ -179,20 +201,20 @@ internal static class CameraWidget
 			if (ReadBool(data, OverlayKey) && findStream is not null)
 			{
 				overlay = new CameraOverlay(
-					() => findStream(cameraId),
+					() => cameraOnScreen() is { } watched ? findStream(watched) : null,
 					Math.Clamp(ReadNumber(data, OverlayBackgroundKey, 0), 0, 100));
 				overlay.Update();
 				overlays.Add(overlay);
 			}
 
-			if (pressEnabled)
+			if (pressEnabled && cameraOnScreen() is not null)
 			{
-				openTargets["open-camera"] = cameraId;
+				openTargets["open-camera"] = cameraOnScreen;
 			}
 
-			if (controlsEnabled && findStream?.Invoke(cameraId) is not null)
+			if (controlsEnabled && HasAnyStream(findStream, cycler, cameraId))
 			{
-				arrows = ArrowPad(cameraId, controlStep, controlsOpacity, control!, "arrows");
+				arrows = ArrowPad(cameraOnScreen, controlStep, controlsOpacity, control!, "arrows");
 			}
 		}
 
@@ -243,7 +265,8 @@ internal static class CameraWidget
 			controlsEnabled,
 			controlsOpacity,
 			controlStep,
-			pressScript);
+			pressScript,
+			cycler);
 	}
 
 	internal static UiButton OpenButton(string key)
@@ -264,7 +287,7 @@ internal static class CameraWidget
 		string fit,
 		Func<string, IFrameStream?>? findStream,
 		List<CameraOverlay> overlays,
-		Dictionary<string, string>? openTargets,
+		Dictionary<string, Func<string?>>? openTargets,
 		bool controlsEnabled,
 		double controlsOpacity,
 		int controlStep,
@@ -348,7 +371,7 @@ internal static class CameraWidget
 		Func<string, IFrameStream?>? findStream,
 		double backgroundOpacity,
 		List<CameraOverlay> overlays,
-		Dictionary<string, string>? openTargets,
+		Dictionary<string, Func<string?>>? openTargets,
 		Func<string, IFrameStream?>? controlsFinder,
 		double controlsOpacity,
 		int controlStep,
@@ -387,7 +410,7 @@ internal static class CameraWidget
 
 		if (openTargets is not null)
 		{
-			openTargets[$"open-camera-{index}"] = cameraId;
+			openTargets[$"open-camera-{index}"] = () => cameraId;
 			children.Add(OpenButton($"open-camera-{index}"));
 		}
 
@@ -412,6 +435,20 @@ internal static class CameraWidget
 
 	internal static UiStack ArrowPad(
 		string cameraId,
+		int step,
+		double opacity,
+		CameraControlHandler control,
+		string keyPrefix)
+	{
+		return ArrowPad(() => cameraId, step, opacity, control, keyPrefix);
+	}
+
+	/// <summary>
+	/// The arrow pad, with the camera resolved on each press so a rotating tile moves the camera on screen
+	/// rather than the one that happened to be showing when the view was built.
+	/// </summary>
+	internal static UiStack ArrowPad(
+		Func<string?> cameraId,
 		int step,
 		double opacity,
 		CameraControlHandler control,
@@ -466,7 +503,7 @@ internal static class CameraWidget
 	private static UiModifier Arrow(
 		string key,
 		string glyph,
-		string cameraId,
+		Func<string?> cameraId,
 		CameraControlOperation operation,
 		int step,
 		double opacity,
@@ -488,7 +525,13 @@ internal static class CameraWidget
 				[
 					UiEventHandler.OnAsync(
 						UiComponentEvents.Press,
-						cancellationToken => control(cameraId, operation, step, cancellationToken))
+						async cancellationToken =>
+						{
+							if (cameraId() is { } camera)
+							{
+								await control(camera, operation, step, cancellationToken).ConfigureAwait(false);
+							}
+						})
 				],
 				Children =
 				[
@@ -591,6 +634,7 @@ internal static class CameraWidget
 	{
 		var data = UiWidgetSurface.Data(surface);
 		var layout = new UiState<string>(ReadLayout(data));
+		var cycleSeconds = new UiState<double>(ReadCycleSeconds(data));
 		var camera = new UiState<string>(ReadString(data, CameraKey) ?? string.Empty);
 		var camera2 = new UiState<string>(ReadString(data, Camera2Key) ?? string.Empty);
 		var camera3 = new UiState<string>(ReadString(data, Camera3Key) ?? string.Empty);
@@ -620,19 +664,31 @@ internal static class CameraWidget
 				Key = "properties",
 				Children =
 				[
-					new UiChoiceInput
-					{
-						Key = LayoutKey,
-						Label = Strings.Widgets.Camera.Config.Layout(),
-						Segmented = UiValue.Of(true),
-						Options = UiValue.Of<IReadOnlyList<UiOption>>(
-						[
-							new UiOption { Value = LayoutSingle, Label = Strings.Widgets.Camera.Config.LayoutSingle() },
-							new UiOption { Value = LayoutSplit, Label = Strings.Widgets.Camera.Config.LayoutSplit() },
-							new UiOption { Value = LayoutGrid, Label = Strings.Widgets.Camera.Config.LayoutGrid() }
-						]),
-						Binding = Bind.To(layout)
-					},
+						new UiChoiceInput
+						{
+							Key = LayoutKey,
+							Label = Strings.Widgets.Camera.Config.Layout(),
+							Segmented = UiValue.Of(true),
+							Options = UiValue.Of<IReadOnlyList<UiOption>>(
+							[
+								new UiOption { Value = LayoutSingle, Label = Strings.Widgets.Camera.Config.LayoutSingle() },
+								new UiOption { Value = LayoutSplit, Label = Strings.Widgets.Camera.Config.LayoutSplit() },
+								new UiOption { Value = LayoutGrid, Label = Strings.Widgets.Camera.Config.LayoutGrid() },
+								new UiOption { Value = LayoutCycle, Label = Strings.Widgets.Camera.Config.LayoutCycle() }
+							]),
+							Binding = Bind.To(layout)
+						},
+						new UiNumberInput
+						{
+							Key = CycleSecondsKey,
+							Label = Strings.Widgets.Camera.Config.CycleSeconds(),
+							Description = Strings.Widgets.Camera.Config.CycleSecondsDescription(),
+							Min = CameraCycler.MinSeconds,
+							Max = CameraCycler.MaxSeconds,
+							Step = 1,
+							ShowSlider = true,
+							Binding = Bind.To(cycleSeconds)
+						},
 					new UiIntegrationPickerInput
 					{
 						Key = CameraKey,
@@ -861,12 +917,59 @@ internal static class CameraWidget
 			CameraControl.MaxAmount);
 	}
 
+	/// <summary>How long a rotating tile shows each camera, in seconds.</summary>
+	internal static int ReadCycleSeconds(JsonElement data)
+	{
+		return Math.Clamp(
+			(int)Math.Round(ReadNumber(data, CycleSecondsKey, DefaultCycleSeconds)),
+			CameraCycler.MinSeconds,
+			CameraCycler.MaxSeconds);
+	}
+
+	/// <summary>
+	/// The cameras a rotating tile rotates through: the four camera fields in order, skipping the ones the
+	/// user left empty. Nothing is reordered or de-duplicated, so the tile shows what the settings say.
+	/// </summary>
+	internal static IReadOnlyList<string> ReadCycleCameras(JsonElement data)
+	{
+		return new[]
+			{
+				ReadString(data, CameraKey),
+				ReadString(data, Camera2Key),
+				ReadString(data, Camera3Key),
+				ReadString(data, Camera4Key)
+			}
+			.Where(camera => !string.IsNullOrEmpty(camera))
+			.Cast<string>()
+			.ToList();
+	}
+
+	/// <summary>
+	/// Whether the tile has any camera to send a control to. A rotating tile keeps one arrow pad for every
+	/// camera it shows, so the question is asked of the whole list rather than of the camera on screen now.
+	/// </summary>
+	private static bool HasAnyStream(
+		Func<string, IFrameStream?>? findStream,
+		CameraCycler? cycler,
+		string? singleCamera)
+	{
+		if (findStream is null)
+		{
+			return false;
+		}
+
+		return cycler is not null
+			? cycler.ListedCameras.Any(camera => findStream(camera) is not null)
+			: singleCamera is not null && findStream(singleCamera) is not null;
+	}
+
 	private static string ReadLayout(JsonElement data)
 	{
 		return ReadString(data, LayoutKey) switch
 		{
 			LayoutSplit => LayoutSplit,
 			LayoutGrid => LayoutGrid,
+			LayoutCycle => LayoutCycle,
 			_ => LayoutSingle
 		};
 	}
@@ -876,11 +979,87 @@ internal static class CameraWidget
 internal sealed record CameraWidgetView(
 	UiElement Root,
 	IReadOnlyList<CameraOverlay> Overlays,
-	IReadOnlyDictionary<string, string> OpenTargets,
+	IReadOnlyDictionary<string, Func<string?>> OpenTargets,
 	bool Controls,
 	double ControlsOpacity,
 	int ControlStep,
-	string? PressScript);
+	string? PressScript,
+	CameraCycler? Cycle = null);
+
+/// <summary>
+/// Rotates one tile through a list of cameras. The tile names a single stream at a time, so the cameras it
+/// is not showing are never opened, and a tick writes the next reference into the state the stream reads.
+/// </summary>
+internal sealed class CameraCycler
+{
+	public const int MinSeconds = 3;
+	public const int MaxSeconds = 120;
+
+	private readonly IReadOnlyList<string> _cameras;
+	private readonly string _providerId;
+	private readonly int _seconds;
+	private readonly UiState<UiVideoStreamReference> _current;
+	private int _index;
+	private int _elapsed;
+
+	public CameraCycler(string providerId, IReadOnlyList<string> cameras, int seconds)
+	{
+		ArgumentException.ThrowIfNullOrEmpty(providerId);
+		ArgumentNullException.ThrowIfNull(cameras);
+
+		if (cameras.Count == 0)
+		{
+			throw new ArgumentException("A rotating tile needs at least one camera.", nameof(cameras));
+		}
+
+		_cameras = cameras;
+		_providerId = providerId;
+		_seconds = Math.Max(1, seconds);
+		_current = new UiState<UiVideoStreamReference>(Reference(cameras[0]));
+	}
+
+	/// <summary>How many cameras the tile rotates through.</summary>
+	public int Count => _cameras.Count;
+
+	/// <summary>The cameras in the order the tile shows them.</summary>
+	public IReadOnlyList<string> ListedCameras => _cameras;
+
+	/// <summary>The camera on screen. Reads without subscribing, because a press and an overlay poll are not
+	/// readers of the state the tree is built from.</summary>
+	public string CurrentCameraId => _current.Peek().Id;
+
+	/// <summary>The stream reference the tile plays, re-evaluated whenever the state moves.</summary>
+	public UiValue<UiVideoStreamReference> Stream => UiValue.From(() => _current.Value);
+
+	/// <summary>
+	/// Counts one tick. Returns true when the tile moved to the next camera, which is when a session also
+	/// refreshes its overlay. A single camera never moves, so a rotating tile with one camera listed is
+	/// simply that camera's tile.
+	/// </summary>
+	public bool Advance()
+	{
+		if (_cameras.Count < 2)
+		{
+			return false;
+		}
+
+		if (++_elapsed < _seconds)
+		{
+			return false;
+		}
+
+		_elapsed = 0;
+		_index = (_index + 1) % _cameras.Count;
+		_current.Set(Reference(_cameras[_index]));
+
+		return true;
+	}
+
+	private UiVideoStreamReference Reference(string cameraId)
+	{
+		return new UiVideoStreamReference { Provider = _providerId, Id = cameraId };
+	}
+}
 
 /// <summary>The small status pill drawn over the picture: a live dot and the age of the last frame.</summary>
 internal sealed class CameraOverlay(

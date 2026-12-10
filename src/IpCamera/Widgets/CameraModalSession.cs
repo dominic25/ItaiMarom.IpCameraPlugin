@@ -20,14 +20,17 @@ namespace IpCamera.Widgets;
 internal sealed class CameraModalSession : IUiSession, IAsyncDisposable
 {
 	private readonly ViewSession _inner;
-	private readonly IReadOnlyDictionary<string, ModalDefinition> _modals;
+	private readonly IReadOnlyDictionary<string, Func<string?>> _openTargets;
+	private readonly bool _controls;
+	private readonly double _controlsOpacity;
+	private readonly int _controlStep;
 	private readonly string? _pressScript;
 	private readonly IScriptApi? _scripts;
 	private readonly string? _widgetId;
 
 	public CameraModalSession(
 		UiView view,
-		IReadOnlyDictionary<string, string> openTargets,
+		IReadOnlyDictionary<string, Func<string?>> openTargets,
 		bool controls = true,
 		double controlsOpacity = 0.6,
 		int controlStep = CameraControl.DefaultAmount,
@@ -40,10 +43,10 @@ internal sealed class CameraModalSession : IUiSession, IAsyncDisposable
 		_pressScript = pressScript;
 		_scripts = scripts;
 		_widgetId = widgetId;
-		_modals = openTargets.ToDictionary(
-			pair => pair.Key,
-			pair => CreateModal(pair.Value, controls, controlsOpacity, controlStep),
-			StringComparer.Ordinal);
+		_controls = controls;
+		_controlsOpacity = controlsOpacity;
+		_controlStep = controlStep;
+		_openTargets = openTargets;
 	}
 
 	public event EventHandler? Changed
@@ -77,7 +80,7 @@ internal sealed class CameraModalSession : IUiSession, IAsyncDisposable
 	{
 		if (uiEvent.Name == UiComponentEvents.Press)
 		{
-			foreach (var pair in _modals)
+			foreach (var pair in _openTargets)
 			{
 				if (uiEvent.NodeId.EndsWith(pair.Key, StringComparison.Ordinal))
 				{
@@ -85,9 +88,13 @@ internal sealed class CameraModalSession : IUiSession, IAsyncDisposable
 					{
 						_ = RunScriptAsync(origin, _pressScript);
 					}
-					else
+					else if (pair.Value() is { Length: > 0 } cameraId)
 					{
-						_ = OpenAsync(origin, pair.Value);
+						// Resolved now rather than when the view was built, so a rotating tile opens the
+						// camera that is actually on screen.
+						_ = OpenAsync(
+							origin,
+							CreateModal(cameraId, _controls, _controlsOpacity, _controlStep));
 					}
 
 					return;

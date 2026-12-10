@@ -48,6 +48,44 @@ public sealed class CameraModalSessionTests
 	}
 
 	[Test]
+	public async Task A_rotating_tile_opens_the_camera_on_screen()
+	{
+		var surface = Surface(new
+		{
+			camera = "camera-1",
+			camera2 = "camera-2",
+			layout = CameraWidget.LayoutCycle,
+			cycleSeconds = 3,
+			controls = true
+		});
+		var camera = Camera();
+		var view = CameraWidget.BuildView(
+			surface,
+			ProviderId,
+			_ => new StubStream(camera),
+			(_, _, _, _) => Task.CompletedTask);
+		var origin = new StubOrigin();
+		var cycler = view.Cycle!;
+
+		await using var session = new CameraModalSession(
+			new UiView(surface, view.Root),
+			view.OpenTargets);
+
+		while (!cycler.Advance())
+		{
+		}
+
+		session.Dispatch(
+			new UiEvent { NodeId = "root.layer.open-camera", Name = UiComponentEvents.Press },
+			origin);
+
+		await Task.Delay(20);
+
+		Assert.That(origin.Modal, Is.Not.Null);
+		Assert.That(origin.Modal!.Data!["camera"].GetString(), Is.EqualTo("camera-2"));
+	}
+
+	[Test]
 	public async Task A_press_runs_the_chosen_script_instead_of_the_modal()
 	{
 		var surface = Surface(new { camera = "camera-1", controls = true });

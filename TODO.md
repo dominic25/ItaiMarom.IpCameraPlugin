@@ -224,7 +224,14 @@ items.
   subscription keeps a socket busy and some firmware dislikes hard polling. Design waits on checking real
   camera dialects.
 
-- [ ] **A cycling tile** (issue #12)
+- [x] **A cycling tile** (issue #12)
   One tile that rotates through several cameras every few seconds, for a dashboard with room for a tile but
   not a wall. The wall view already proves more than one camera in a view; this adds a camera list and a
   dwell time, opens only the camera on screen, and keeps the overlay and arrows consistent with it.
+  Implemented as a fourth layout (`cycle`) on the camera widget, `cycleSeconds` as the dwell (default 10,
+  3 to 120) and the existing `camera` to `camera4` fields as the rotation list, skipping empty ones. The
+  tile names one stream at a time: a one-second tick writes the next reference into a `UiState`, the
+  running client sees a different reference and closes the old session before opening the new one, so the
+  cameras not on screen are never opened. The overlay, the arrow pad and the press resolve the camera
+  from that state at the moment they act, which is why the arrows carry a camera resolver rather than a
+  camera id.

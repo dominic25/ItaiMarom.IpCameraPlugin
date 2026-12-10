@@ -579,7 +579,7 @@ public sealed class CameraWidgetTests
 
 		Assert.Multiple(() =>
 		{
-			Assert.That(view.OpenTargets["open-camera"], Is.EqualTo("camera-1"));
+			Assert.That(view.OpenTargets["open-camera"](), Is.EqualTo("camera-1"));
 			Assert.That(ContainsId(ui.Tree.Root, "open-camera"), Is.True);
 		});
 	}
@@ -719,6 +719,246 @@ public sealed class CameraWidgetTests
 			Assert.That(options[0].Value, Is.Empty);
 			Assert.That(options[1].Value, Is.EqualTo("script-1"));
 		});
+	}
+
+	[Test]
+	public void A_rotating_tile_draws_one_stream()
+	{
+		var surface = Surface(new
+		{
+			camera = "camera-1",
+			camera2 = "camera-2",
+			camera3 = "camera-3",
+			layout = CameraWidget.LayoutCycle
+		});
+
+		using var view = new UiView(surface, CameraWidget.BuildView(surface, ProviderId));
+
+		Assert.That(CountType(view.Tree.Root, "macrodeck.video-stream"), Is.EqualTo(1));
+	}
+
+	[Test]
+	public void A_rotating_tile_starts_on_the_first_camera()
+	{
+		var surface = Surface(new
+		{
+			camera = "camera-1",
+			camera2 = "camera-2",
+			camera3 = "camera-3",
+			layout = CameraWidget.LayoutCycle
+		});
+		var view = CameraWidget.BuildView(surface, ProviderId, _ => null);
+		using var ui = new UiView(surface, view.Root);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(view.Cycle, Is.Not.Null);
+			Assert.That(view.Cycle!.Count, Is.EqualTo(3));
+			Assert.That(StreamId(ui.Tree.Root), Is.EqualTo("camera-1"));
+		});
+	}
+
+	[Test]
+	public async Task The_rotating_tile_swaps_the_stream_after_the_dwell_time()
+	{
+		var surface = Surface(new
+		{
+			camera = "camera-1",
+			camera2 = "camera-2",
+			layout = CameraWidget.LayoutCycle,
+			cycleSeconds = 3
+		});
+		var view = CameraWidget.BuildView(surface, ProviderId, _ => null);
+		using var ui = new UiView(surface, view.Root);
+		var cycler = view.Cycle!;
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(cycler.Advance(), Is.False);
+			Assert.That(cycler.Advance(), Is.False);
+			Assert.That(cycler.Advance(), Is.True);
+		});
+
+		await ui.WhenIdleAsync();
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(cycler.CurrentCameraId, Is.EqualTo("camera-2"));
+			Assert.That(StreamId(ui.Tree.Root), Is.EqualTo("camera-2"));
+			Assert.That(ui.DrainPatches(), Is.Not.Empty);
+		});
+	}
+
+	[Test]
+	public void The_rotating_tile_reaches_the_last_camera_and_wraps()
+	{
+		var cycler = new CameraCycler(ProviderId, ["camera-1", "camera-2"], seconds: 1);
+
+		Assert.That(cycler.Advance(), Is.True);
+		Assert.That(cycler.CurrentCameraId, Is.EqualTo("camera-2"));
+
+		Assert.That(cycler.Advance(), Is.True);
+		Assert.That(cycler.CurrentCameraId, Is.EqualTo("camera-1"));
+	}
+
+	[Test]
+	public void A_rotating_tile_with_one_camera_never_moves()
+	{
+		var surface = Surface(new
+		{
+			camera = "camera-1",
+			layout = CameraWidget.LayoutCycle,
+			cycleSeconds = 3
+		});
+		var view = CameraWidget.BuildView(surface, ProviderId, _ => null);
+		var cycler = view.Cycle!;
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(cycler.Count, Is.EqualTo(1));
+			Assert.That(cycler.Advance(), Is.False);
+			Assert.That(cycler.CurrentCameraId, Is.EqualTo("camera-1"));
+		});
+	}
+
+	[Test]
+	public void A_rotating_tile_whose_first_camera_field_is_empty_still_starts_on_a_camera()
+	{
+		var surface = Surface(new
+		{
+			camera2 = "camera-2",
+			camera3 = "camera-3",
+			layout = CameraWidget.LayoutCycle
+		});
+		var view = CameraWidget.BuildView(surface, ProviderId, _ => null);
+		using var ui = new UiView(surface, view.Root);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(view.Cycle, Is.Not.Null);
+			Assert.That(view.Cycle!.CurrentCameraId, Is.EqualTo("camera-2"));
+			Assert.That(StreamId(ui.Tree.Root), Is.EqualTo("camera-2"));
+		});
+	}
+
+	[Test]
+	public void The_rotating_list_skips_the_camera_fields_left_empty()
+	{
+		var data = JsonSerializer.SerializeToElement(new
+		{
+			camera = "camera-1",
+			camera3 = "camera-3",
+			layout = CameraWidget.LayoutCycle
+		});
+
+		Assert.That(
+			CameraWidget.ReadCycleCameras(data),
+			Is.EqualTo(new List<string> { "camera-1", "camera-3" }));
+	}
+
+	[Test]
+	public void The_dwell_time_defaults_and_stays_inside_the_range()
+	{
+		Assert.Multiple(() =>
+		{
+			Assert.That(
+				CameraWidget.ReadCycleSeconds(JsonSerializer.SerializeToElement(new { })),
+				Is.EqualTo(CameraWidget.DefaultCycleSeconds));
+			Assert.That(
+				CameraWidget.ReadCycleSeconds(JsonSerializer.SerializeToElement(new { cycleSeconds = 1 })),
+				Is.EqualTo(CameraCycler.MinSeconds));
+			Assert.That(
+				CameraWidget.ReadCycleSeconds(JsonSerializer.SerializeToElement(new { cycleSeconds = 9999 })),
+				Is.EqualTo(CameraCycler.MaxSeconds));
+			Assert.That(
+				CameraWidget.ReadCycleSeconds(JsonSerializer.SerializeToElement(new { cycleSeconds = 25 })),
+				Is.EqualTo(25));
+		});
+	}
+
+	[Test]
+	public void The_widget_settings_offer_the_rotating_layout_and_its_dwell_time()
+	{
+		var surface = new UiSurface
+		{
+			Kind = UiSurfaceKinds.Config,
+			SessionMode = UiSessionModes.Exclusive,
+			Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+			{
+				["entryPoint"] = JsonSerializer.SerializeToElement("widget-config"),
+				["widgetData"] = JsonSerializer.SerializeToElement(new { camera = "camera-1" })
+			}
+		};
+
+		using var view = new UiView(surface, CameraWidget.BuildConfiguration(surface));
+
+		var layout = FindId(view.Tree.Root, "layout");
+		Assert.Multiple(() =>
+		{
+			Assert.That(layout, Is.Not.Null);
+			Assert.That(
+				layout!.Properties["options"].EnumerateArray()
+					.Select(option => option.GetProperty("value").GetString()),
+				Has.Member(CameraWidget.LayoutCycle));
+			Assert.That(ContainsId(view.Tree.Root, CameraWidget.CycleSecondsKey), Is.True);
+		});
+	}
+
+	[Test]
+	public async Task An_arrow_on_a_rotating_tile_moves_the_camera_on_screen()
+	{
+		var surface = Surface(new
+		{
+			camera = "camera-1",
+			camera2 = "camera-2",
+			layout = CameraWidget.LayoutCycle,
+			cycleSeconds = 3,
+			controls = true
+		});
+
+		var moved = new List<string>();
+		var view = CameraWidget.BuildView(
+			surface,
+			ProviderId,
+			_ => Stream(),
+			(camera, _, _, _) =>
+			{
+				moved.Add(camera);
+				return Task.CompletedTask;
+			});
+
+		using var ui = new UiView(surface, view.Root);
+		var cycler = view.Cycle!;
+		while (!cycler.Advance())
+		{
+		}
+
+		var arrow = FindId(ui.Tree.Root, "arrows-left");
+		Assert.That(arrow, Is.Not.Null);
+
+		ui.Dispatch(new MacroDeck.Ui.Model.Events.UiEvent
+		{
+			NodeId = arrow!.Id,
+			Name = MacroDeck.Ui.Components.UiComponentEvents.Press
+		});
+		await ui.WhenIdleAsync();
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(cycler.CurrentCameraId, Is.EqualTo("camera-2"));
+			Assert.That(moved, Is.EqualTo(new List<string> { "camera-2" }));
+		});
+	}
+
+	private static string? StreamId(UiNode node)
+	{
+		var stream = FindId(node, "stream");
+		if (stream is null || !stream.Properties.TryGetValue("stream", out var reference))
+		{
+			return null;
+		}
+
+		return reference.GetProperty("id").GetString();
 	}
 
 	private static UiSurface Surface(object data)

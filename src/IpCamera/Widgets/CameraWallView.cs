@@ -23,7 +23,7 @@ internal static class CameraWallView
 		string? providerId,
 		Func<string, CameraDefinition?>? findCamera = null,
 		CameraControlHandler? control = null,
-		Dictionary<string, string>? openTargets = null)
+		Dictionary<string, Func<string?>>? openTargets = null)
 	{		configuration = Normalize(configuration);
 
 		var cameras = _cameraKeys
@@ -232,7 +232,7 @@ internal static class CameraWallView
 		double controlsOpacity,
 		int controlStep,
 		CameraControlHandler? control,
-		Dictionary<string, string>? openTargets)
+		Dictionary<string, Func<string?>>? openTargets)
 	{
 		if (string.IsNullOrEmpty(camera))
 		{
@@ -260,7 +260,7 @@ internal static class CameraWallView
 
 		if (openTargets is not null)
 		{
-			openTargets[$"open-camera-{index}"] = camera!;
+			openTargets[$"open-camera-{index}"] = () => camera;
 			children.Add(CameraWidget.OpenButton($"open-camera-{index}"));
 		}
 

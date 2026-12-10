@@ -29,8 +29,9 @@ camera picture is a local test stream.
 
 ## What it adds to Macro Deck
 
-- **A Camera widget**: one, two or four cameras on the same tile. Pick a camera per cell, choose whether
-  the pictures fill their cell or fit inside it, and give the widget a label, background and colours. A
+- **A Camera widget**: one, two or four cameras on the same tile, or one tile that rotates through up to
+  four cameras on a timer. Pick a camera per cell, choose whether the pictures fill their cell or fit
+  inside it, and give the widget a label, background and colours. A
   short press on a picture opens that cell's camera in a modal as large as Macro Deck's fixed dialog box
   allows. The status overlay is available on every configured cell. Each cell can also show optional
   left, right, up and down arrows with their own opacity and step, so a Xiaomi or ONVIF camera can be
@@ -80,6 +81,21 @@ two ways to run your own actions:
 
 With arrows on and no script, the press opens the enlarged camera window. With arrows off and no action,
 the widget's default Show camera action opens it.
+
+## A rotating tile
+
+**Layout > Rotating** turns one tile into a small dashboard: it shows the first camera, then moves to the
+next every **Seconds per camera** (default 10, 3 to 120) and wraps around. The four camera fields are the
+rotation list, so leave the ones you do not want empty; a rotated tile with one camera listed is simply
+that camera's tile.
+
+Only the camera on screen is opened. When the tile moves on, the previous stream is closed, so a rotation
+of four cameras costs what a single camera costs. The status overlay, the movement arrows and a press all
+follow the camera on screen: the overlay shows that camera's state and frame age, the arrows move that
+camera, and a press opens that camera in the enlarged window.
+
+A rotating tile is meant for a deck with room for one tile and not a wall. For a whole page of cameras,
+use the [camera wall](#camera-wall) instead.
 
 ## Requirements
 
