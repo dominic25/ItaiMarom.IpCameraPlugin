@@ -37,10 +37,13 @@ of a tile that never plays.
 **Made for a deck**
 
 - One camera per tile, a split with two, or four cameras in one tile.
+- A rotating tile: one camera at a time, moving on to the next on a timer, with only the camera on
+  screen being pulled and the next one prepared in advance so the picture does not blink.
 - A camera wall that fills a whole folder with one camera or up to four.
 - Fill the cell or fit the whole frame.
 - A label, background, label colour, font and border through Macro Deck's standard appearance settings.
-- A live dot and the age of the last frame, or a reconnecting state when the camera drops out.
+- A live dot and the age of the last frame, or a reconnecting state when the camera drops out, plus the
+  name of the camera on screen.
 - A short press opens the same stream in Macro Deck's modal.
 
 **Move the camera from the deck**
