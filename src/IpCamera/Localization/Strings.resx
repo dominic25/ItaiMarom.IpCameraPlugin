@@ -61,6 +61,21 @@
   <data name="Widgets.Camera.Config.Layout" xml:space="preserve">
     <value>Layout</value>
   </data>
+  <data name="Widgets.Camera.Config.SectionCameras" xml:space="preserve">
+    <value>Cameras</value>
+  </data>
+  <data name="Widgets.Camera.Config.SectionPicture" xml:space="preserve">
+    <value>Picture</value>
+  </data>
+  <data name="Widgets.Camera.Config.SectionOverlay" xml:space="preserve">
+    <value>Status overlay</value>
+  </data>
+  <data name="Widgets.Camera.Config.SectionArrows" xml:space="preserve">
+    <value>Movement arrows</value>
+  </data>
+  <data name="Widgets.Camera.Config.SectionPress" xml:space="preserve">
+    <value>Press</value>
+  </data>
   <data name="Widgets.Camera.Config.LayoutSingle" xml:space="preserve">
     <value>One camera</value>
   </data>

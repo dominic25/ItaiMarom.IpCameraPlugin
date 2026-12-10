@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using IpCamera.Actions;
 using IpCamera.Cameras;
@@ -685,6 +685,11 @@ internal static class CameraWidget
 				Key = "properties",
 				Children =
 				[
+					new UiHeading
+					{
+						Key = "heading-cameras",
+						Text = Strings.Widgets.Camera.Config.SectionCameras()
+					},
 					new UiChoiceInput
 					{
 						Key = LayoutKey,
@@ -697,34 +702,6 @@ internal static class CameraWidget
 							new UiOption { Value = LayoutGrid, Label = Strings.Widgets.Camera.Config.LayoutGrid() }
 						]),
 						Binding = Bind.To(layout)
-					},
-					new UiBooleanInput
-					{
-						Key = RotateKey,
-						Label = Strings.Widgets.Camera.Config.Rotate(),
-						Description = Strings.Widgets.Camera.Config.RotateDescription(),
-						Binding = Bind.To(rotate),
-						VisibleWhen = OwnsRotation(layout)
-					},
-					new UiNumberInput
-					{
-						Key = RotateSecondsKey,
-						Label = Strings.Widgets.Camera.Config.RotateSeconds(),
-						Description = Strings.Widgets.Camera.Config.RotateSecondsDescription(),
-						Min = CameraCycler.MinSeconds,
-						Max = CameraCycler.MaxSeconds,
-						Step = 1,
-						ShowSlider = true,
-						Binding = Bind.To(rotateSeconds),
-						VisibleWhen = OwnsRotation(layout)
-					},
-					new UiBooleanInput
-					{
-						Key = PrefetchKey,
-						Label = Strings.Widgets.Camera.Config.Prefetch(),
-						Description = Strings.Widgets.Camera.Config.PrefetchDescription(),
-						Binding = Bind.To(prefetch),
-						VisibleWhen = OwnsRotation(layout)
 					},
 					new UiIntegrationPickerInput
 					{
@@ -751,7 +728,8 @@ internal static class CameraWidget
 						Description = Strings.Widgets.Camera.Config.Camera34Description(),
 						Capability = UiValue.Of("video-stream-provider"),
 						ConfigurationEntries = UiValue.Of(true),
-						Binding = Bind.To(camera3)
+						Binding = Bind.To(camera3),
+						VisibleWhen = VisibleForLayout(layout, LayoutSingle, LayoutGrid)
 					},
 					new UiIntegrationPickerInput
 					{
@@ -760,7 +738,41 @@ internal static class CameraWidget
 						Description = Strings.Widgets.Camera.Config.Camera34Description(),
 						Capability = UiValue.Of("video-stream-provider"),
 						ConfigurationEntries = UiValue.Of(true),
-						Binding = Bind.To(camera4)
+						Binding = Bind.To(camera4),
+						VisibleWhen = VisibleForLayout(layout, LayoutSingle, LayoutGrid)
+					},
+					new UiBooleanInput
+					{
+						Key = RotateKey,
+						Label = Strings.Widgets.Camera.Config.Rotate(),
+						Description = Strings.Widgets.Camera.Config.RotateDescription(),
+						Binding = Bind.To(rotate),
+						VisibleWhen = VisibleForLayout(layout, LayoutSingle)
+					},
+					new UiNumberInput
+					{
+						Key = RotateSecondsKey,
+						Label = Strings.Widgets.Camera.Config.RotateSeconds(),
+						Description = Strings.Widgets.Camera.Config.RotateSecondsDescription(),
+						Min = CameraCycler.MinSeconds,
+						Max = CameraCycler.MaxSeconds,
+						Step = 1,
+						ShowSlider = true,
+						Binding = Bind.To(rotateSeconds),
+						VisibleWhen = VisibleForLayout(layout, LayoutSingle)
+					},
+					new UiBooleanInput
+					{
+						Key = PrefetchKey,
+						Label = Strings.Widgets.Camera.Config.Prefetch(),
+						Description = Strings.Widgets.Camera.Config.PrefetchDescription(),
+						Binding = Bind.To(prefetch),
+						VisibleWhen = VisibleForLayout(layout, LayoutSingle)
+					},
+					new UiHeading
+					{
+						Key = "heading-picture",
+						Text = Strings.Widgets.Camera.Config.SectionPicture()
 					},
 					new UiChoiceInput
 					{
@@ -773,6 +785,11 @@ internal static class CameraWidget
 							new UiOption { Value = FitContain, Label = Strings.Widgets.Camera.Config.FitContain() }
 						]),
 						Binding = Bind.To(fit)
+					},
+					new UiHeading
+					{
+						Key = "heading-overlay",
+						Text = Strings.Widgets.Camera.Config.SectionOverlay()
 					},
 					new UiBooleanInput
 					{
@@ -787,12 +804,7 @@ internal static class CameraWidget
 						Label = Strings.Widgets.Camera.Config.OverlayName(),
 						Description = Strings.Widgets.Camera.Config.OverlayNameDescription(),
 						Binding = Bind.To(overlayName),
-						VisibleWhen = UiValue.Of(new UiVisibleWhen
-						{
-							ParameterName = OverlayKey,
-							Values = ["true"],
-							SiblingValue = () => overlay.Value ? "true" : "false"
-						})
+						VisibleWhen = VisibleForToggle(overlay, OverlayKey)
 					},
 					new UiNumberInput
 					{
@@ -803,7 +815,13 @@ internal static class CameraWidget
 						Max = 100,
 						Step = 5,
 						ShowSlider = true,
-						Binding = Bind.To(overlayBackground)
+						Binding = Bind.To(overlayBackground),
+						VisibleWhen = VisibleForToggle(overlay, OverlayKey)
+					},
+					new UiHeading
+					{
+						Key = "heading-arrows",
+						Text = Strings.Widgets.Camera.Config.SectionArrows()
 					},
 					new UiBooleanInput
 					{
@@ -821,7 +839,8 @@ internal static class CameraWidget
 						Max = 100,
 						Step = 5,
 						ShowSlider = true,
-						Binding = Bind.To(controlsOpacity)
+						Binding = Bind.To(controlsOpacity),
+						VisibleWhen = VisibleForToggle(controls, ControlsKey)
 					},
 					new UiNumberInput
 					{
@@ -832,7 +851,13 @@ internal static class CameraWidget
 						Max = CameraControl.MaxAmount,
 						Step = 1,
 						ShowSlider = true,
-						Binding = Bind.To(controlStep)
+						Binding = Bind.To(controlStep),
+						VisibleWhen = VisibleForToggle(controls, ControlsKey)
+					},
+					new UiHeading
+					{
+						Key = "heading-press",
+						Text = Strings.Widgets.Camera.Config.SectionPress()
 					},
 					new UiChoiceInput
 					{
@@ -1014,16 +1039,27 @@ internal static class CameraWidget
 	}
 
 	/// <summary>
-	/// The rotation settings belong to the one-camera layout: they are hidden, and keep their values, for the
-	/// two- and four-camera layouts, where the camera fields are cells instead of a rotation list.
+	/// A field that only applies to some layouts. <see cref="UiVisibleWhen" /> takes one sibling and a list of
+	/// values, so every layout decision in this form is expressed against <c>layout</c>.
 	/// </summary>
-	private static UiValue<UiVisibleWhen> OwnsRotation(UiState<string> layout)
+	private static UiValue<UiVisibleWhen> VisibleForLayout(UiState<string> layout, params string[] values)
 	{
 		return UiValue.Of(new UiVisibleWhen
 		{
 			ParameterName = LayoutKey,
-			Values = [LayoutSingle],
+			Values = values,
 			SiblingValue = () => layout.Value
+		});
+	}
+
+	/// <summary>A field that only applies while another switch is on.</summary>
+	private static UiValue<UiVisibleWhen> VisibleForToggle(UiState<bool> toggle, string key)
+	{
+		return UiValue.Of(new UiVisibleWhen
+		{
+			ParameterName = key,
+			Values = ["true"],
+			SiblingValue = () => toggle.Value ? "true" : "false"
 		});
 	}
 

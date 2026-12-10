@@ -247,3 +247,9 @@ items.
   **Show the camera name** (`overlayName`, off by default) adds the name of the camera on screen to the
   status pill, so a rotating tile says which camera is up. The name comes from the stream the overlay
   already reads, which is why it follows the rotation without extra plumbing.
+
+  The widget settings were reorganised when they outgrew one list: `UiHeading` captions group them as
+  Cameras, Picture, Status overlay, Movement arrows and Press, and each field that a layout or a switch
+  does not use carries a `VisibleWhen` against that sibling, so the form only shows what applies.
+  `UiConfigSection` (a collapsible group) is the better primitive for this but it is newer than SDK 3.0.5,
+  so the headings are the version this plugin can ship.

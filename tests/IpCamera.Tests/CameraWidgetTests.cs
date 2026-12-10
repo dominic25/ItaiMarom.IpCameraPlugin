@@ -1120,6 +1120,140 @@ public sealed class CameraWidgetTests
 		});
 	}
 
+	[Test]
+	public void The_widget_settings_are_grouped_in_the_order_a_user_needs_them()
+	{
+		var surface = new UiSurface
+		{
+			Kind = UiSurfaceKinds.Config,
+			SessionMode = UiSessionModes.Exclusive,
+			Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+			{
+				["entryPoint"] = JsonSerializer.SerializeToElement("widget-config"),
+				["widgetData"] = JsonSerializer.SerializeToElement(new { camera = "camera-1" })
+			}
+		};
+
+		using var view = new UiView(surface, CameraWidget.BuildConfiguration(surface));
+
+		var headings = new List<string>();
+		CollectHeadings(view.Tree.Root, headings);
+		var order = view.Tree.Root.Children
+			.SelectMany(child => child.Children)
+			.Select(node => node.Id)
+			.ToList();
+
+		Assert.Multiple(() =>
+		{
+			// The captions, in the order the form reads: cameras, then how the picture is drawn, then what
+			// sits on it, then the controls, then the press, with the standard appearance section last.
+			Assert.That(
+				headings,
+				Is.EqualTo(new List<string>
+				{
+					"heading-cameras",
+					"heading-picture",
+					"heading-overlay",
+					"heading-arrows",
+					"heading-press"
+				}));
+
+			Assert.That(IndexOf(order, "heading-cameras"), Is.LessThan(IndexOf(order, CameraWidget.LayoutKey)));
+			Assert.That(IndexOf(order, "heading-picture"), Is.LessThan(IndexOf(order, CameraWidget.FitKey)));
+			Assert.That(IndexOf(order, "heading-overlay"), Is.LessThan(IndexOf(order, CameraWidget.OverlayKey)));
+			Assert.That(IndexOf(order, "heading-arrows"), Is.LessThan(IndexOf(order, CameraWidget.ControlsKey)));
+			Assert.That(IndexOf(order, "heading-press"), Is.LessThan(IndexOf(order, CameraWidget.PressScriptKey)));
+		});
+	}
+
+	[Test]
+	public void The_settings_the_chosen_layout_does_not_use_are_hidden()
+	{
+		var surface = new UiSurface
+		{
+			Kind = UiSurfaceKinds.Config,
+			SessionMode = UiSessionModes.Exclusive,
+			Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+			{
+				["entryPoint"] = JsonSerializer.SerializeToElement("widget-config"),
+				["widgetData"] = JsonSerializer.SerializeToElement(new { camera = "camera-1", overlay = true, controls = true })
+			}
+		};
+
+		using var view = new UiView(surface, CameraWidget.BuildConfiguration(surface));
+
+		Assert.Multiple(() =>
+		{
+			// The third and fourth camera are cells of the four-camera layout or entries of the rotation list.
+			Assert.That(
+				VisibleFor(view.Tree.Root, CameraWidget.Camera3Key),
+				Is.EqualTo(new List<string> { CameraWidget.LayoutSingle, CameraWidget.LayoutGrid }));
+			Assert.That(
+				VisibleFor(view.Tree.Root, CameraWidget.Camera4Key),
+				Is.EqualTo(new List<string> { CameraWidget.LayoutSingle, CameraWidget.LayoutGrid }));
+			// The rotation settings belong to the one-camera layout.
+			Assert.That(
+				VisibleFor(view.Tree.Root, CameraWidget.RotateKey),
+				Is.EqualTo(new List<string> { CameraWidget.LayoutSingle }));
+			// An arrow's opacity and step mean nothing while the arrows are off.
+			Assert.That(VisibleSibling(view.Tree.Root, CameraWidget.ControlsOpacityKey), Is.EqualTo(CameraWidget.ControlsKey));
+			Assert.That(VisibleSibling(view.Tree.Root, CameraWidget.ControlStepKey), Is.EqualTo(CameraWidget.ControlsKey));
+			Assert.That(VisibleSibling(view.Tree.Root, CameraWidget.OverlayBackgroundKey), Is.EqualTo(CameraWidget.OverlayKey));
+		});
+	}
+
+	private static void CollectHeadings(UiNode node, List<string> into)
+	{
+		if (node.Type == "heading")
+		{
+			foreach (var key in new[]
+				{
+					"heading-cameras",
+					"heading-picture",
+					"heading-overlay",
+					"heading-arrows",
+					"heading-press"
+				})
+			{
+				if (node.Id.EndsWith(key, StringComparison.Ordinal))
+				{
+					into.Add(key);
+
+					return;
+				}
+			}
+		}
+
+		foreach (var child in node.Children)
+		{
+			CollectHeadings(child, into);
+		}
+	}
+
+	private static int IndexOf(List<string> ids, string key)
+	{
+		for (var index = 0; index < ids.Count; index++)
+		{
+			if (string.Equals(ids[index], key, StringComparison.Ordinal))
+			{
+				return index;
+			}
+		}
+
+		return -1;
+	}
+
+	private static List<string?> VisibleFor(UiNode node, string key)
+	{
+		return FindId(node, key)!.Properties["visibleWhen"].GetProperty("values")
+			.EnumerateArray().Select(value => value.GetString()).ToList();
+	}
+
+	private static string? VisibleSibling(UiNode node, string key)
+	{
+		return FindId(node, key)!.Properties["visibleWhen"].GetProperty("parameterName").GetString();
+	}
+
 	private static IFrameStream? NamedStream(string cameraId)
 	{
 		return new StubStream(new CameraDefinition(

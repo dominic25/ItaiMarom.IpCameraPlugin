@@ -37,7 +37,8 @@ camera picture is a local test stream.
   left, right, up and down arrows with their own opacity and step, so a Xiaomi or ONVIF camera can be
   moved from the deck. Arrows make the tile claim presses, so Macro Deck skips the tile's Short Press flow. Turn the
   arrows off to let the tile's Short Press and Long Press actions run, or choose a **Press script** to
-  keep the arrows and run actions.
+  keep the arrows and run actions. The settings are grouped as Cameras, Picture, Status overlay, Movement
+  arrows and Press, and a setting the chosen layout does not use is hidden rather than shown and ignored.
 - **A video stream provider**: every configured camera is listed under Source in any widget or action
   that can show a video stream, not only in this plugin's own widget.
 - **A camera setup flow**: one Macro Deck configuration entry per camera. The flow fetches one frame
