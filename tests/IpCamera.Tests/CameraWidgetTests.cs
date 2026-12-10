@@ -1195,6 +1195,9 @@ public sealed class CameraWidgetTests
 			Assert.That(
 				VisibleFor(view.Tree.Root, CameraWidget.RotateKey),
 				Is.EqualTo(new List<string> { CameraWidget.LayoutSingle }));
+			// The dwell and the pre-connect only mean something while rotation is on.
+			Assert.That(VisibleSibling(view.Tree.Root, CameraWidget.RotateSecondsKey), Is.EqualTo(CameraWidget.RotateKey));
+			Assert.That(VisibleSibling(view.Tree.Root, CameraWidget.PrefetchKey), Is.EqualTo(CameraWidget.RotateKey));
 			// An arrow's opacity and step mean nothing while the arrows are off.
 			Assert.That(VisibleSibling(view.Tree.Root, CameraWidget.ControlsOpacityKey), Is.EqualTo(CameraWidget.ControlsKey));
 			Assert.That(VisibleSibling(view.Tree.Root, CameraWidget.ControlStepKey), Is.EqualTo(CameraWidget.ControlsKey));

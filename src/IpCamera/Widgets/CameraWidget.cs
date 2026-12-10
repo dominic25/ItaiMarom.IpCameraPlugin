@@ -759,7 +759,7 @@ internal static class CameraWidget
 						Step = 1,
 						ShowSlider = true,
 						Binding = Bind.To(rotateSeconds),
-						VisibleWhen = VisibleForLayout(layout, LayoutSingle)
+						VisibleWhen = VisibleForToggle(rotate, RotateKey)
 					},
 					new UiBooleanInput
 					{
@@ -767,7 +767,7 @@ internal static class CameraWidget
 						Label = Strings.Widgets.Camera.Config.Prefetch(),
 						Description = Strings.Widgets.Camera.Config.PrefetchDescription(),
 						Binding = Bind.To(prefetch),
-						VisibleWhen = VisibleForLayout(layout, LayoutSingle)
+						VisibleWhen = VisibleForToggle(rotate, RotateKey)
 					},
 					new UiHeading
 					{
