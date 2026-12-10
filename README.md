@@ -66,7 +66,9 @@ camera picture is a local test stream.
 - **A status overlay** (optional, off for existing widgets): a small live dot and the age of the last
   frame on the tile, or "RECONNECTING" when the source drops. New widgets enable it by default. It can
   be turned off in the widget settings, and a background opacity slider controls the dark strip behind
-  it; 0 leaves only the dot and text over the picture.
+  it; 0 leaves only the dot and text over the picture. **Show the camera name** adds the name of the
+  camera on screen to the pill, which is how a rotating tile or a four-camera grid says which picture it
+  is showing.
 
 ## Running actions from a camera tile
 
@@ -102,7 +104,8 @@ swap.
 
 The status overlay, the movement arrows and a press all follow the camera on screen: the overlay shows that
 camera's state and frame age, the arrows move that camera, and a press opens that camera in the enlarged
-window.
+window. With **Show the camera name** on, the overlay also says which camera is up, so a tile that changes
+camera says so.
 
 A rotating tile is meant for a deck with room for one tile and not a wall. For a whole page of cameras,
 use the [camera wall](#camera-wall) instead.

@@ -112,6 +112,12 @@
   <data name="Widgets.Camera.Config.OverlayBackground" xml:space="preserve">
     <value>Status background</value>
   </data>
+  <data name="Widgets.Camera.Config.OverlayName" xml:space="preserve">
+    <value>Show the camera name</value>
+  </data>
+  <data name="Widgets.Camera.Config.OverlayNameDescription" xml:space="preserve">
+    <value>Draw the name of the camera on screen beside the live state, so a wall or a rotating tile says which picture it is showing.</value>
+  </data>
   <data name="Widgets.Camera.Config.OverlayBackgroundDescription" xml:space="preserve">
     <value>Opacity of the dark strip behind the live indicator. 0 hides it.</value>
   </data>

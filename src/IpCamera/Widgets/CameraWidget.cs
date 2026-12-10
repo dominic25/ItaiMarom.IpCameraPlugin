@@ -37,6 +37,7 @@ internal static class CameraWidget
 	public const string CameraKey = "camera";
 	public const string FitKey = "fit";
 	public const string OverlayKey = "overlay";
+	public const string OverlayNameKey = "overlayName";
 	public const string OverlayBackgroundKey = "overlayBackground";
 	public const string ControlsKey = "controls";
 	public const string ControlsOpacityKey = "controlsOpacity";
@@ -73,6 +74,7 @@ internal static class CameraWidget
 		    "prefetch": { "type": "boolean" },
 		    "fit": { "type": "string" },
 		    "overlay": { "type": "boolean" },
+		    "overlayName": { "type": "boolean" },
 		    "overlayBackground": { "type": "number" },
 		    "controls": { "type": "boolean" },
 		    "controlsOpacity": { "type": "number" },
@@ -98,7 +100,7 @@ internal static class CameraWidget
 			TypeId,
 			Strings.Widgets.Camera.Name(),
 			Strings.Widgets.Camera.Description(),
-			DefaultData: $$"""{"{{CameraKey}}":"","{{FitKey}}":"{{FitCover}}","{{OverlayKey}}":true,"{{OverlayBackgroundKey}}":0,"{{ControlsKey}}":false,"{{ControlsOpacityKey}}":60,"{{ControlStepKey}}":{{CameraControl.DefaultAmount}},"{{PressScriptKey}}":"","{{LayoutKey}}":"{{LayoutSingle}}","{{RotateKey}}":false,"{{RotateSecondsKey}}":{{DefaultRotateSeconds}},"{{PrefetchKey}}":true}""",
+			DefaultData: $$"""{"{{CameraKey}}":"","{{FitKey}}":"{{FitCover}}","{{OverlayKey}}":true,"{{OverlayNameKey}}":false,"{{OverlayBackgroundKey}}":0,"{{ControlsKey}}":false,"{{ControlsOpacityKey}}":60,"{{ControlStepKey}}":{{CameraControl.DefaultAmount}},"{{PressScriptKey}}":"","{{LayoutKey}}":"{{LayoutSingle}}","{{RotateKey}}":false,"{{RotateSecondsKey}}":{{DefaultRotateSeconds}},"{{PrefetchKey}}":true}""",
 			DataSchema: DataSchema,
 			HasConfiguration: true)
 		{
@@ -210,7 +212,8 @@ internal static class CameraWidget
 			{
 				overlay = new CameraOverlay(
 					() => cameraOnScreen() is { } watched ? findStream(watched) : null,
-					Math.Clamp(ReadNumber(data, OverlayBackgroundKey, 0), 0, 100));
+					Math.Clamp(ReadNumber(data, OverlayBackgroundKey, 0), 0, 100),
+					showName: ReadBool(data, OverlayNameKey));
 				overlay.Update();
 				overlays.Add(overlay);
 			}
@@ -317,6 +320,7 @@ internal static class CameraWidget
 
 		var overlayEnabled = ReadBool(data, OverlayKey) && findStream is not null;
 		var opacity = Math.Clamp(ReadNumber(data, OverlayBackgroundKey, 0), 0, 100);
+		var showName = ReadBool(data, OverlayNameKey);
 		var cells = cameras
 			.Select((camera, index) => BuildCell(
 				camera,
@@ -325,6 +329,7 @@ internal static class CameraWidget
 				index,
 				overlayEnabled ? findStream : null,
 				opacity,
+				showName,
 				overlays,
 				openTargets,
 				controlsEnabled ? findStream : null,
@@ -378,6 +383,7 @@ internal static class CameraWidget
 		int index,
 		Func<string, IFrameStream?>? findStream,
 		double backgroundOpacity,
+		bool showName,
 		List<CameraOverlay> overlays,
 		Dictionary<string, Func<string?>>? openTargets,
 		Func<string, IFrameStream?>? controlsFinder,
@@ -410,7 +416,8 @@ internal static class CameraWidget
 			var overlay = new CameraOverlay(
 				() => findStream(cameraId),
 				backgroundOpacity,
-				$"cell-{index}-status");
+				$"cell-{index}-status",
+				showName);
 			overlay.Update();
 			overlays.Add(overlay);
 			children.Add(overlay.Build());
@@ -654,6 +661,7 @@ internal static class CameraWidget
 		var camera4 = new UiState<string>(ReadString(data, Camera4Key) ?? string.Empty);
 		var fit = new UiState<string>(ReadString(data, FitKey) == FitContain ? FitContain : FitCover);
 		var overlay = new UiState<bool>(ReadBool(data, OverlayKey));
+		var overlayName = new UiState<bool>(ReadBool(data, OverlayNameKey));
 		var overlayBackground = new UiState<double>(
 			Math.Clamp(ReadNumber(data, OverlayBackgroundKey, 0), 0, 100));
 		var controls = new UiState<bool>(ReadBool(data, ControlsKey));
@@ -772,6 +780,19 @@ internal static class CameraWidget
 						Label = Strings.Widgets.Camera.Config.Overlay(),
 						Description = Strings.Widgets.Camera.Config.OverlayDescription(),
 						Binding = Bind.To(overlay)
+					},
+					new UiBooleanInput
+					{
+						Key = OverlayNameKey,
+						Label = Strings.Widgets.Camera.Config.OverlayName(),
+						Description = Strings.Widgets.Camera.Config.OverlayNameDescription(),
+						Binding = Bind.To(overlayName),
+						VisibleWhen = UiValue.Of(new UiVisibleWhen
+						{
+							ParameterName = OverlayKey,
+							Values = ["true"],
+							SiblingValue = () => overlay.Value ? "true" : "false"
+						})
 					},
 					new UiNumberInput
 					{
@@ -1140,13 +1161,16 @@ internal sealed class CameraCycler
 internal sealed class CameraOverlay(
 	Func<IFrameStream?> findStream,
 	double backgroundOpacity = 0,
-	string keyPrefix = "status")
+	string keyPrefix = "status",
+	bool showName = false)
 {
 	public const string LiveColor = "#22c55e";
 	public const string PendingColor = "#f59e0b";
+	public const string NameColor = "#c8d2de";
 
 	private readonly UiState<LocalizedString> _text = new(Strings.Widgets.Camera.Overlay.Connecting());
 	private readonly UiState<string> _color = new(PendingColor);
+	private readonly UiState<string> _name = new(string.Empty);
 
 	public void Update()
 	{
@@ -1159,38 +1183,60 @@ internal sealed class CameraOverlay(
 
 		_text.Set(text);
 		_color.Set(color);
+
+		if (showName)
+		{
+			_name.Set(stream?.Definition.Name ?? string.Empty);
+		}
 	}
 
 	public UiElement Build()
 	{
+		var children = new List<UiElement>
+		{
+			new UiTextRun
+			{
+				Key = $"{keyPrefix}-dot",
+				Text = "●",
+				Size = 0.04,
+				MinSize = 0.03,
+				Color = UiValue.From(() => _color.Value),
+				Align = UiValue.Of(UiComponentAlignments.Center),
+				MaxLines = 1
+			},
+			new UiTextRun
+			{
+				Key = $"{keyPrefix}-text",
+				Text = UiText.FromLocalized(() => _text.Value),
+				Size = 0.038,
+				MinSize = 0.028,
+				Color = UiValue.Of("#e8eef6"),
+				MaxLines = 1
+			}
+		};
+
+		if (showName)
+		{
+			// The name is what tells a rotating tile which camera is on screen, so it follows the stream the
+			// overlay is reading rather than the widget's first camera.
+			children.Add(new UiTextRun
+			{
+				Key = $"{keyPrefix}-name",
+				Text = UiText.From(() => _name.Value),
+				Size = 0.038,
+				MinSize = 0.028,
+				Color = UiValue.Of(NameColor),
+				MaxLines = 1
+			});
+		}
+
 		var pill = new UiStack
 		{
 			Key = $"{keyPrefix}-pill",
 			Direction = UiValue.Of(UiComponentDirections.Horizontal),
 			Align = UiValue.Of(UiComponentAlignments.Center),
 			Gap = 0.012,
-			Children =
-			[
-				new UiTextRun
-				{
-					Key = $"{keyPrefix}-dot",
-					Text = "●",
-					Size = 0.04,
-					MinSize = 0.03,
-					Color = UiValue.From(() => _color.Value),
-					Align = UiValue.Of(UiComponentAlignments.Center),
-					MaxLines = 1
-				},
-				new UiTextRun
-				{
-					Key = $"{keyPrefix}-text",
-					Text = UiText.FromLocalized(() => _text.Value),
-					Size = 0.038,
-					MinSize = 0.028,
-					Color = UiValue.Of("#e8eef6"),
-					MaxLines = 1
-				}
-			]
+			Children = children
 		};
 
 		if (backgroundOpacity > 0)

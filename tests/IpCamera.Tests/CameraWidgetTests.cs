@@ -1042,6 +1042,107 @@ public sealed class CameraWidgetTests
 		});
 	}
 
+	[Test]
+	public void The_status_pill_shows_the_camera_name_only_when_it_is_asked_for()
+	{
+		var off = Surface(new { camera = "camera-1", overlay = true });
+		var on = Surface(new { camera = "camera-1", overlay = true, overlayName = true });
+
+		var plain = CameraWidget.BuildView(off, ProviderId, NamedStream);
+		var named = CameraWidget.BuildView(on, ProviderId, NamedStream);
+		using var plainUi = new UiView(off, plain.Root);
+		using var namedUi = new UiView(on, named.Root);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(ContainsId(plainUi.Tree.Root, "status-name"), Is.False);
+			Assert.That(ContainsId(namedUi.Tree.Root, "status-name"), Is.True);
+			Assert.That(NameText(namedUi.Tree.Root), Does.Contain("Door camera-1"));
+		});
+	}
+
+	[Test]
+	public async Task The_name_in_the_pill_follows_the_camera_on_screen()
+	{
+		var surface = Surface(new
+		{
+			camera = "camera-1",
+			camera2 = "camera-2",
+			rotate = true,
+			rotateSeconds = 3,
+			overlay = true,
+			overlayName = true
+		});
+		var view = CameraWidget.BuildView(surface, ProviderId, NamedStream);
+		using var ui = new UiView(surface, view.Root);
+
+		Assert.That(NameText(ui.Tree.Root), Does.Contain("Door camera-1"));
+
+		var cycler = view.Cycle!;
+		while (!cycler.Advance())
+		{
+		}
+
+		// What one session tick does: move, then refresh the overlay, so the name tracks the swap.
+		foreach (var overlay in view.Overlays)
+		{
+			overlay.Update();
+		}
+
+		await ui.WhenIdleAsync();
+
+		Assert.That(NameText(ui.Tree.Root), Does.Contain("Door camera-2"));
+	}
+
+	[Test]
+	public void The_widget_settings_offer_the_name_overlay()
+	{
+		var surface = new UiSurface
+		{
+			Kind = UiSurfaceKinds.Config,
+			SessionMode = UiSessionModes.Exclusive,
+			Attributes = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+			{
+				["entryPoint"] = JsonSerializer.SerializeToElement("widget-config"),
+				["widgetData"] = JsonSerializer.SerializeToElement(new { camera = "camera-1", overlay = true })
+			}
+		};
+
+		using var view = new UiView(surface, CameraWidget.BuildConfiguration(surface));
+
+		var toggle = FindId(view.Tree.Root, CameraWidget.OverlayNameKey);
+		Assert.Multiple(() =>
+		{
+			Assert.That(toggle, Is.Not.Null);
+			Assert.That(
+				toggle!.Properties["visibleWhen"].GetProperty("parameterName").GetString(),
+				Is.EqualTo(CameraWidget.OverlayKey));
+		});
+	}
+
+	private static IFrameStream? NamedStream(string cameraId)
+	{
+		return new StubStream(new CameraDefinition(
+			cameraId,
+			"Door " + cameraId,
+			CameraSourceKind.Mjpeg,
+			new Uri("http://127.0.0.1/camera.mjpeg"),
+			null,
+			null,
+			5,
+			640,
+			"tcp"));
+	}
+
+	private static string? NameText(UiNode node)
+	{
+		var name = FindId(node, "status-name");
+
+		return name is not null && name.Properties.TryGetValue("text", out var text)
+			? text.ToString()
+			: null;
+	}
+
 	private static string? StreamId(UiNode node)
 	{
 		var stream = FindId(node, "stream");

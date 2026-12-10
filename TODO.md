@@ -243,3 +243,7 @@ items.
   (`prefetch`, on by default) covers the other half of the switch by starting the next camera a few
   seconds before the swap through `PrimeAsync`, so the picture is there when the tile moves instead of
   connecting afterwards. Off, the swap shows a short connecting state but only one source runs at a time.
+
+  **Show the camera name** (`overlayName`, off by default) adds the name of the camera on screen to the
+  status pill, so a rotating tile says which camera is up. The name comes from the stream the overlay
+  already reads, which is why it follows the rotation without extra plumbing.
