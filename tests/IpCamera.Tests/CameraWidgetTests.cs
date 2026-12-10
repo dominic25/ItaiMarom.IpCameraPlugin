@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using IpCamera.Actions;
 using IpCamera.Cameras;
 using IpCamera.Streaming;
@@ -729,7 +729,7 @@ public sealed class CameraWidgetTests
 			camera = "camera-1",
 			camera2 = "camera-2",
 			camera3 = "camera-3",
-			layout = CameraWidget.LayoutCycle
+			rotate = true
 		});
 
 		using var view = new UiView(surface, CameraWidget.BuildView(surface, ProviderId));
@@ -745,7 +745,7 @@ public sealed class CameraWidgetTests
 			camera = "camera-1",
 			camera2 = "camera-2",
 			camera3 = "camera-3",
-			layout = CameraWidget.LayoutCycle
+			rotate = true
 		});
 		var view = CameraWidget.BuildView(surface, ProviderId, _ => null);
 		using var ui = new UiView(surface, view.Root);
@@ -765,8 +765,8 @@ public sealed class CameraWidgetTests
 		{
 			camera = "camera-1",
 			camera2 = "camera-2",
-			layout = CameraWidget.LayoutCycle,
-			cycleSeconds = 3
+			rotate = true,
+			rotateSeconds = 3
 		});
 		var view = CameraWidget.BuildView(surface, ProviderId, _ => null);
 		using var ui = new UiView(surface, view.Root);
@@ -792,7 +792,7 @@ public sealed class CameraWidgetTests
 	[Test]
 	public void The_rotating_tile_reaches_the_last_camera_and_wraps()
 	{
-		var cycler = new CameraCycler(ProviderId, ["camera-1", "camera-2"], seconds: 1);
+		var cycler = new CameraCycler(ProviderId, ["camera-1", "camera-2"], seconds: 1, preconnect: true);
 
 		Assert.That(cycler.Advance(), Is.True);
 		Assert.That(cycler.CurrentCameraId, Is.EqualTo("camera-2"));
@@ -807,8 +807,8 @@ public sealed class CameraWidgetTests
 		var surface = Surface(new
 		{
 			camera = "camera-1",
-			layout = CameraWidget.LayoutCycle,
-			cycleSeconds = 3
+			rotate = true,
+			rotateSeconds = 3
 		});
 		var view = CameraWidget.BuildView(surface, ProviderId, _ => null);
 		var cycler = view.Cycle!;
@@ -828,7 +828,7 @@ public sealed class CameraWidgetTests
 		{
 			camera2 = "camera-2",
 			camera3 = "camera-3",
-			layout = CameraWidget.LayoutCycle
+			rotate = true
 		});
 		var view = CameraWidget.BuildView(surface, ProviderId, _ => null);
 		using var ui = new UiView(surface, view.Root);
@@ -848,11 +848,11 @@ public sealed class CameraWidgetTests
 		{
 			camera = "camera-1",
 			camera3 = "camera-3",
-			layout = CameraWidget.LayoutCycle
+			rotate = true
 		});
 
 		Assert.That(
-			CameraWidget.ReadCycleCameras(data),
+			CameraWidget.ReadRotateCameras(data),
 			Is.EqualTo(new List<string> { "camera-1", "camera-3" }));
 	}
 
@@ -862,22 +862,22 @@ public sealed class CameraWidgetTests
 		Assert.Multiple(() =>
 		{
 			Assert.That(
-				CameraWidget.ReadCycleSeconds(JsonSerializer.SerializeToElement(new { })),
-				Is.EqualTo(CameraWidget.DefaultCycleSeconds));
+				CameraWidget.ReadRotateSeconds(JsonSerializer.SerializeToElement(new { })),
+				Is.EqualTo(CameraWidget.DefaultRotateSeconds));
 			Assert.That(
-				CameraWidget.ReadCycleSeconds(JsonSerializer.SerializeToElement(new { cycleSeconds = 1 })),
+				CameraWidget.ReadRotateSeconds(JsonSerializer.SerializeToElement(new { rotateSeconds = 1 })),
 				Is.EqualTo(CameraCycler.MinSeconds));
 			Assert.That(
-				CameraWidget.ReadCycleSeconds(JsonSerializer.SerializeToElement(new { cycleSeconds = 9999 })),
+				CameraWidget.ReadRotateSeconds(JsonSerializer.SerializeToElement(new { rotateSeconds = 9999 })),
 				Is.EqualTo(CameraCycler.MaxSeconds));
 			Assert.That(
-				CameraWidget.ReadCycleSeconds(JsonSerializer.SerializeToElement(new { cycleSeconds = 25 })),
+				CameraWidget.ReadRotateSeconds(JsonSerializer.SerializeToElement(new { rotateSeconds = 25 })),
 				Is.EqualTo(25));
 		});
 	}
 
 	[Test]
-	public void The_widget_settings_offer_the_rotating_layout_and_its_dwell_time()
+	public void The_widget_settings_offer_rotation_as_a_toggle_with_its_dwell_time_and_pre_connect()
 	{
 		var surface = new UiSurface
 		{
@@ -899,8 +899,100 @@ public sealed class CameraWidgetTests
 			Assert.That(
 				layout!.Properties["options"].EnumerateArray()
 					.Select(option => option.GetProperty("value").GetString()),
-				Has.Member(CameraWidget.LayoutCycle));
-			Assert.That(ContainsId(view.Tree.Root, CameraWidget.CycleSecondsKey), Is.True);
+				Is.EquivalentTo(new List<string?> { "single", "split", "grid" }));
+
+			// The rotation switch only belongs to the one-camera layout.
+			Assert.That(
+				FindId(view.Tree.Root, CameraWidget.RotateKey)!.Properties["visibleWhen"]
+					.GetProperty("values").EnumerateArray().Select(value => value.GetString()),
+				Is.EqualTo(new List<string?> { "single" }));
+			Assert.That(ContainsId(view.Tree.Root, CameraWidget.RotateSecondsKey), Is.True);
+			Assert.That(ContainsId(view.Tree.Root, CameraWidget.PrefetchKey), Is.True);
+		});
+	}
+
+	[Test]
+	public void Rotation_is_off_unless_the_toggle_is_on()
+	{
+		var off = Surface(new { camera = "camera-1", camera2 = "camera-2" });
+		var on = Surface(new { camera = "camera-1", camera2 = "camera-2", rotate = true });
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(CameraWidget.BuildView(off, ProviderId, _ => null).Cycle, Is.Null);
+			Assert.That(CameraWidget.BuildView(on, ProviderId, _ => null).Cycle, Is.Not.Null);
+		});
+	}
+
+	[Test]
+	public void Rotation_does_not_apply_to_the_two_and_four_camera_layouts()
+	{
+		var split = Surface(new
+		{
+			camera = "camera-1",
+			camera2 = "camera-2",
+			layout = CameraWidget.LayoutSplit,
+			rotate = true
+		});
+
+		var view = CameraWidget.BuildView(split, ProviderId, _ => null);
+		using var ui = new UiView(split, view.Root);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(view.Cycle, Is.Null);
+			Assert.That(CountType(ui.Tree.Root, "macrodeck.video-stream"), Is.EqualTo(2));
+		});
+	}
+
+	[Test]
+	public void The_next_camera_is_started_before_the_swap_when_pre_connect_is_on()
+	{
+		var cycler = new CameraCycler(ProviderId, ["camera-1", "camera-2"], seconds: 10, preconnect: true);
+
+		var preconnected = new List<string?>();
+		for (var tick = 0; tick < 10; tick++)
+		{
+			preconnected.Add(cycler.TakePreconnectTarget());
+			cycler.Advance();
+		}
+
+		Assert.Multiple(() =>
+		{
+			// Nothing to prepare while the tile is still far from the swap.
+			Assert.That(preconnected.Take(5), Is.All.Null);
+			// Then the next camera once, five seconds ahead of a ten second dwell.
+			Assert.That(preconnected[5], Is.EqualTo("camera-2"));
+			Assert.That(preconnected.Skip(6), Is.All.Null);
+		});
+	}
+
+	[Test]
+	public void A_pre_connect_away_from_the_toggle_never_starts_anything()
+	{
+		var cycler = new CameraCycler(ProviderId, ["camera-1", "camera-2"], seconds: 5, preconnect: false);
+
+		var targets = Enumerable.Range(0, 5)
+			.Select(_ =>
+			{
+				var target = cycler.TakePreconnectTarget();
+				cycler.Advance();
+				return target;
+			})
+			.ToList();
+
+		Assert.That(targets, Is.All.Null);
+	}
+
+	[Test]
+	public void A_single_camera_tile_never_pre_connects()
+	{
+		var cycler = new CameraCycler(ProviderId, ["camera-1"], seconds: 5, preconnect: true);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(cycler.TakePreconnectTarget(), Is.Null);
+			Assert.That(cycler.Advance(), Is.False);
 		});
 	}
 
@@ -911,8 +1003,8 @@ public sealed class CameraWidgetTests
 		{
 			camera = "camera-1",
 			camera2 = "camera-2",
-			layout = CameraWidget.LayoutCycle,
-			cycleSeconds = 3,
+			rotate = true,
+			rotateSeconds = 3,
 			controls = true
 		});
 

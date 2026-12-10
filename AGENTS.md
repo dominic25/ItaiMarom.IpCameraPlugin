@@ -76,10 +76,11 @@ whether each point holds.
 - Identity is `manifest.json` only. The integration carries no id, name or version.
 - Ids written in source are local ids (`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`): the widget type id
   `camera` and the video stream provider id `cameras` are stored in user data. **Never rename them.**
-- The widget's stored data keys `camera`, `camera2` to `camera4`, `fit`, `layout` and `cycleSeconds` are
-  persisted too; changing them strands configured widgets, and every new value of `layout` must stay
-  additive because an existing widget stores one. The camera entry key `aspect` is persisted the same
-  way, and an unreadable value must always fall back to Auto so an older entry still loads.
+- The widget's stored data keys `camera`, `camera2` to `camera4`, `fit`, `layout`, `rotate`,
+  `rotateSeconds` and `prefetch` are persisted too; changing them strands configured widgets, and every new
+  value of `layout` must stay additive because an existing widget stores one. The camera entry key `aspect`
+  is persisted the same way, and an unreadable value must always fall back to Auto so an older entry still
+  loads.
 - Camera ids are config entry GUIDs, so a widget keeps pointing at the same camera when its settings
   change.
 

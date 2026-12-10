@@ -289,6 +289,13 @@ internal sealed class PluginIntegration : IPluginIntegration,
 						// The camera moves first, so the overlay and the arrows describe the one now on screen.
 						cycler?.Advance();
 
+						// Then the camera that is about to be shown is started early, so its first frame is
+						// already there when the tile swaps instead of appearing a second later.
+						if (cycler?.TakePreconnectTarget() is { } next)
+						{
+							WarmCamera(next);
+						}
+
 						foreach (var overlay in view.Overlays)
 						{
 							overlay.Update();
@@ -531,6 +538,34 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			_logger.Debug("Could not read the scripts: {Reason}", exception.Message);
 			return [];
 		}
+	}
+
+	/// <summary>
+	/// Starts a camera that is about to be shown, so its first frame is ready before the tile gets there.
+	/// Fire and forget: a camera that needs longer, or is offline, simply keeps the normal switch path.
+	/// </summary>
+	private void WarmCamera(string cameraId)
+	{
+		var stream = _registry.Find(cameraId);
+		if (stream is null)
+		{
+			return;
+		}
+
+		_ = Task.Run(async () =>
+		{
+			try
+			{
+				if (!await stream.PrimeAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false))
+				{
+					_logger.Debug("The next camera did not deliver a frame in time to pre-connect it.");
+				}
+			}
+			catch (Exception exception)
+			{
+				_logger.Debug("Could not pre-connect the next camera: {Reason}", exception.Message);
+			}
+		});
 	}
 
 	private Task<ActionResult> ControlCameraAsync(

@@ -228,10 +228,18 @@ items.
   One tile that rotates through several cameras every few seconds, for a dashboard with room for a tile but
   not a wall. The wall view already proves more than one camera in a view; this adds a camera list and a
   dwell time, opens only the camera on screen, and keeps the overlay and arrows consistent with it.
-  Implemented as a fourth layout (`cycle`) on the camera widget, `cycleSeconds` as the dwell (default 10,
-  3 to 120) and the existing `camera` to `camera4` fields as the rotation list, skipping empty ones. The
-  tile names one stream at a time: a one-second tick writes the next reference into a `UiState`, the
-  running client sees a different reference and closes the old session before opening the new one, so the
-  cameras not on screen are never opened. The overlay, the arrow pad and the press resolve the camera
-  from that state at the moment they act, which is why the arrows carry a camera resolver rather than a
-  camera id.
+  Implemented as a **Rotate through the cameras** switch on the one-camera layout (`rotate`), with
+  `rotateSeconds` as the dwell (default 10, 3 to 120) and the existing `camera` to `camera4` fields as the
+  rotation list, skipping empty ones. Rotation is a switch rather than a fourth layout because a fourth
+  layout made the layout field mean two different things, and the switch is hidden for the two- and
+  four-camera layouts, where those fields are cells. The tile names one stream at a time: a one-second
+  tick writes the next reference into a `UiState`, the running client sees a different reference and
+  closes the old session before opening the new one, so the cameras not on screen are never pulled by the
+  deck. The overlay, the arrow pad and the press resolve the camera from that state at the moment they
+  act, which is why the arrows carry a camera resolver rather than a camera id.
+
+  The camera just left is not stopped at once: `CameraStream` keeps a source running for 20 seconds after
+  its last viewer leaves, so a quick return does not pay for a reconnect. **Prepare the next camera**
+  (`prefetch`, on by default) covers the other half of the switch by starting the next camera a few
+  seconds before the swap through `PrimeAsync`, so the picture is there when the tile moves instead of
+  connecting afterwards. Off, the swap shows a short connecting state but only one source runs at a time.

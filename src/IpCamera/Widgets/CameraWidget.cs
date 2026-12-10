@@ -43,7 +43,9 @@ internal static class CameraWidget
 	public const string ControlStepKey = "controlStep";
 	public const string PressScriptKey = "pressScript";
 	public const string LayoutKey = "layout";
-	public const string CycleSecondsKey = "cycleSeconds";
+	public const string RotateKey = "rotate";
+	public const string RotateSecondsKey = "rotateSeconds";
+	public const string PrefetchKey = "prefetch";
 	public const string Camera2Key = "camera2";
 	public const string Camera3Key = "camera3";
 	public const string Camera4Key = "camera4";
@@ -51,9 +53,8 @@ internal static class CameraWidget
 	public const string LayoutSingle = "single";
 	public const string LayoutSplit = "split";
 	public const string LayoutGrid = "grid";
-	public const string LayoutCycle = "cycle";
 
-	public const int DefaultCycleSeconds = 10;
+	public const int DefaultRotateSeconds = 10;
 
 	public const string FitContain = "contain";
 	public const string FitCover = "cover";
@@ -67,7 +68,9 @@ internal static class CameraWidget
 		    "camera3": { "type": "string" },
 		    "camera4": { "type": "string" },
 		    "layout": { "type": "string" },
-		    "cycleSeconds": { "type": "number" },
+		    "rotate": { "type": "boolean" },
+		    "rotateSeconds": { "type": "number" },
+		    "prefetch": { "type": "boolean" },
 		    "fit": { "type": "string" },
 		    "overlay": { "type": "boolean" },
 		    "overlayBackground": { "type": "number" },
@@ -95,7 +98,7 @@ internal static class CameraWidget
 			TypeId,
 			Strings.Widgets.Camera.Name(),
 			Strings.Widgets.Camera.Description(),
-			DefaultData: $$"""{"{{CameraKey}}":"","{{FitKey}}":"{{FitCover}}","{{OverlayKey}}":true,"{{OverlayBackgroundKey}}":0,"{{ControlsKey}}":false,"{{ControlsOpacityKey}}":60,"{{ControlStepKey}}":{{CameraControl.DefaultAmount}},"{{PressScriptKey}}":"","{{LayoutKey}}":"{{LayoutSingle}}","{{CycleSecondsKey}}":{{DefaultCycleSeconds}}}""",
+			DefaultData: $$"""{"{{CameraKey}}":"","{{FitKey}}":"{{FitCover}}","{{OverlayKey}}":true,"{{OverlayBackgroundKey}}":0,"{{ControlsKey}}":false,"{{ControlsOpacityKey}}":60,"{{ControlStepKey}}":{{CameraControl.DefaultAmount}},"{{PressScriptKey}}":"","{{LayoutKey}}":"{{LayoutSingle}}","{{RotateKey}}":false,"{{RotateSecondsKey}}":{{DefaultRotateSeconds}},"{{PrefetchKey}}":true}""",
 			DataSchema: DataSchema,
 			HasConfiguration: true)
 		{
@@ -124,13 +127,14 @@ internal static class CameraWidget
 		CameraControlHandler? control = null)
 	{
 		var data = UiWidgetSurface.Data(surface);
-		// A rotating tile's list is the four camera fields with the empty ones left out, so its first
-		// camera is whichever field comes first, not necessarily the plain Camera field.
 		var layout = ReadLayout(data);
-		IReadOnlyList<string> cycleCameras = layout == LayoutCycle ? ReadCycleCameras(data) : [];
+		// Rotation is a switch on the one-camera layout, not a layout of its own: the tile names a single
+		// stream and moves it down the camera fields on a timer.
+		var rotating = layout == LayoutSingle && ReadBool(data, RotateKey);
+		IReadOnlyList<string> rotateCameras = rotating ? ReadRotateCameras(data) : [];
 		var cameraId = ReadString(data, CameraKey) is { Length: > 0 } named
 			? named
-			: cycleCameras.Count > 0 ? cycleCameras[0] : null;
+			: rotateCameras.Count > 0 ? rotateCameras[0] : null;
 
 		if (UiWidgetSurface.IsSampleRequested(surface) ||
 			string.IsNullOrEmpty(providerId) ||
@@ -180,9 +184,13 @@ internal static class CameraWidget
 		{
 			// A rotating tile is the single-camera tile with a camera list behind it: the overlay, the arrows
 			// and the press all follow whichever camera the state currently names.
-			if (layout == LayoutCycle)
+			if (rotating)
 			{
-				cycler = new CameraCycler(providerId, cycleCameras, ReadCycleSeconds(data));
+				cycler = new CameraCycler(
+					providerId,
+					rotateCameras,
+					ReadRotateSeconds(data),
+					ReadBool(data, PrefetchKey));
 			}
 
 			Func<string?> cameraOnScreen = cycler is null ? () => cameraId : () => cycler.CurrentCameraId;
@@ -634,7 +642,12 @@ internal static class CameraWidget
 	{
 		var data = UiWidgetSurface.Data(surface);
 		var layout = new UiState<string>(ReadLayout(data));
-		var cycleSeconds = new UiState<double>(ReadCycleSeconds(data));
+		var rotate = new UiState<bool>(ReadBool(data, RotateKey));
+		var rotateSeconds = new UiState<double>(ReadRotateSeconds(data));
+		var prefetch = new UiState<bool>(
+			data.ValueKind != JsonValueKind.Object ||
+			!data.TryGetProperty(PrefetchKey, out var storedPrefetch) ||
+			storedPrefetch.ValueKind != JsonValueKind.False);
 		var camera = new UiState<string>(ReadString(data, CameraKey) ?? string.Empty);
 		var camera2 = new UiState<string>(ReadString(data, Camera2Key) ?? string.Empty);
 		var camera3 = new UiState<string>(ReadString(data, Camera3Key) ?? string.Empty);
@@ -664,31 +677,47 @@ internal static class CameraWidget
 				Key = "properties",
 				Children =
 				[
-						new UiChoiceInput
-						{
-							Key = LayoutKey,
-							Label = Strings.Widgets.Camera.Config.Layout(),
-							Segmented = UiValue.Of(true),
-							Options = UiValue.Of<IReadOnlyList<UiOption>>(
-							[
-								new UiOption { Value = LayoutSingle, Label = Strings.Widgets.Camera.Config.LayoutSingle() },
-								new UiOption { Value = LayoutSplit, Label = Strings.Widgets.Camera.Config.LayoutSplit() },
-								new UiOption { Value = LayoutGrid, Label = Strings.Widgets.Camera.Config.LayoutGrid() },
-								new UiOption { Value = LayoutCycle, Label = Strings.Widgets.Camera.Config.LayoutCycle() }
-							]),
-							Binding = Bind.To(layout)
-						},
-						new UiNumberInput
-						{
-							Key = CycleSecondsKey,
-							Label = Strings.Widgets.Camera.Config.CycleSeconds(),
-							Description = Strings.Widgets.Camera.Config.CycleSecondsDescription(),
-							Min = CameraCycler.MinSeconds,
-							Max = CameraCycler.MaxSeconds,
-							Step = 1,
-							ShowSlider = true,
-							Binding = Bind.To(cycleSeconds)
-						},
+					new UiChoiceInput
+					{
+						Key = LayoutKey,
+						Label = Strings.Widgets.Camera.Config.Layout(),
+						Segmented = UiValue.Of(true),
+						Options = UiValue.Of<IReadOnlyList<UiOption>>(
+						[
+							new UiOption { Value = LayoutSingle, Label = Strings.Widgets.Camera.Config.LayoutSingle() },
+							new UiOption { Value = LayoutSplit, Label = Strings.Widgets.Camera.Config.LayoutSplit() },
+							new UiOption { Value = LayoutGrid, Label = Strings.Widgets.Camera.Config.LayoutGrid() }
+						]),
+						Binding = Bind.To(layout)
+					},
+					new UiBooleanInput
+					{
+						Key = RotateKey,
+						Label = Strings.Widgets.Camera.Config.Rotate(),
+						Description = Strings.Widgets.Camera.Config.RotateDescription(),
+						Binding = Bind.To(rotate),
+						VisibleWhen = OwnsRotation(layout)
+					},
+					new UiNumberInput
+					{
+						Key = RotateSecondsKey,
+						Label = Strings.Widgets.Camera.Config.RotateSeconds(),
+						Description = Strings.Widgets.Camera.Config.RotateSecondsDescription(),
+						Min = CameraCycler.MinSeconds,
+						Max = CameraCycler.MaxSeconds,
+						Step = 1,
+						ShowSlider = true,
+						Binding = Bind.To(rotateSeconds),
+						VisibleWhen = OwnsRotation(layout)
+					},
+					new UiBooleanInput
+					{
+						Key = PrefetchKey,
+						Label = Strings.Widgets.Camera.Config.Prefetch(),
+						Description = Strings.Widgets.Camera.Config.PrefetchDescription(),
+						Binding = Bind.To(prefetch),
+						VisibleWhen = OwnsRotation(layout)
+					},
 					new UiIntegrationPickerInput
 					{
 						Key = CameraKey,
@@ -918,10 +947,10 @@ internal static class CameraWidget
 	}
 
 	/// <summary>How long a rotating tile shows each camera, in seconds.</summary>
-	internal static int ReadCycleSeconds(JsonElement data)
+	internal static int ReadRotateSeconds(JsonElement data)
 	{
 		return Math.Clamp(
-			(int)Math.Round(ReadNumber(data, CycleSecondsKey, DefaultCycleSeconds)),
+			(int)Math.Round(ReadNumber(data, RotateSecondsKey, DefaultRotateSeconds)),
 			CameraCycler.MinSeconds,
 			CameraCycler.MaxSeconds);
 	}
@@ -930,7 +959,7 @@ internal static class CameraWidget
 	/// The cameras a rotating tile rotates through: the four camera fields in order, skipping the ones the
 	/// user left empty. Nothing is reordered or de-duplicated, so the tile shows what the settings say.
 	/// </summary>
-	internal static IReadOnlyList<string> ReadCycleCameras(JsonElement data)
+	internal static IReadOnlyList<string> ReadRotateCameras(JsonElement data)
 	{
 		return new[]
 			{
@@ -963,13 +992,26 @@ internal static class CameraWidget
 			: singleCamera is not null && findStream(singleCamera) is not null;
 	}
 
+	/// <summary>
+	/// The rotation settings belong to the one-camera layout: they are hidden, and keep their values, for the
+	/// two- and four-camera layouts, where the camera fields are cells instead of a rotation list.
+	/// </summary>
+	private static UiValue<UiVisibleWhen> OwnsRotation(UiState<string> layout)
+	{
+		return UiValue.Of(new UiVisibleWhen
+		{
+			ParameterName = LayoutKey,
+			Values = [LayoutSingle],
+			SiblingValue = () => layout.Value
+		});
+	}
+
 	private static string ReadLayout(JsonElement data)
 	{
 		return ReadString(data, LayoutKey) switch
 		{
 			LayoutSplit => LayoutSplit,
 			LayoutGrid => LayoutGrid,
-			LayoutCycle => LayoutCycle,
 			_ => LayoutSingle
 		};
 	}
@@ -988,7 +1030,9 @@ internal sealed record CameraWidgetView(
 
 /// <summary>
 /// Rotates one tile through a list of cameras. The tile names a single stream at a time, so the cameras it
-/// is not showing are never opened, and a tick writes the next reference into the state the stream reads.
+/// is not showing are never pulled by the deck, and a tick writes the next reference into the state the
+/// stream reads. With pre-connect on, it also hands the session the next camera a few seconds before the
+/// swap, so that camera's source already has a frame waiting instead of starting on the switch.
 /// </summary>
 internal sealed class CameraCycler
 {
@@ -998,11 +1042,13 @@ internal sealed class CameraCycler
 	private readonly IReadOnlyList<string> _cameras;
 	private readonly string _providerId;
 	private readonly int _seconds;
+	private readonly bool _preconnect;
 	private readonly UiState<UiVideoStreamReference> _current;
 	private int _index;
 	private int _elapsed;
+	private bool _preconnected;
 
-	public CameraCycler(string providerId, IReadOnlyList<string> cameras, int seconds)
+	public CameraCycler(string providerId, IReadOnlyList<string> cameras, int seconds, bool preconnect)
 	{
 		ArgumentException.ThrowIfNullOrEmpty(providerId);
 		ArgumentNullException.ThrowIfNull(cameras);
@@ -1015,6 +1061,7 @@ internal sealed class CameraCycler
 		_cameras = cameras;
 		_providerId = providerId;
 		_seconds = Math.Max(1, seconds);
+		_preconnect = preconnect;
 		_current = new UiState<UiVideoStreamReference>(Reference(cameras[0]));
 	}
 
@@ -1027,6 +1074,9 @@ internal sealed class CameraCycler
 	/// <summary>The camera on screen. Reads without subscribing, because a press and an overlay poll are not
 	/// readers of the state the tree is built from.</summary>
 	public string CurrentCameraId => _current.Peek().Id;
+
+	/// <summary>The camera the next swap will show.</summary>
+	public string NextCameraId => _cameras[(_index + 1) % _cameras.Count];
 
 	/// <summary>The stream reference the tile plays, re-evaluated whenever the state moves.</summary>
 	public UiValue<UiVideoStreamReference> Stream => UiValue.From(() => _current.Value);
@@ -1049,11 +1099,36 @@ internal sealed class CameraCycler
 		}
 
 		_elapsed = 0;
+		_preconnected = false;
 		_index = (_index + 1) % _cameras.Count;
 		_current.Set(Reference(_cameras[_index]));
 
 		return true;
 	}
+
+	/// <summary>
+	/// The camera to start early, or null when it is not time yet. Answers once per dwell, a couple of
+	/// seconds before the swap, so the next source has a frame in hand when the tile gets there.
+	/// </summary>
+	public string? TakePreconnectTarget()
+	{
+		if (!_preconnect || _preconnected || _cameras.Count < 2)
+		{
+			return null;
+		}
+
+		if (_elapsed < _seconds - LeadSeconds)
+		{
+			return null;
+		}
+
+		_preconnected = true;
+
+		return NextCameraId;
+	}
+
+	// Long enough for ffmpeg or go2rtc to deliver a first frame, short enough to still count as "about to".
+	private int LeadSeconds => Math.Clamp(_seconds / 2, 2, 5);
 
 	private UiVideoStreamReference Reference(string cameraId)
 	{

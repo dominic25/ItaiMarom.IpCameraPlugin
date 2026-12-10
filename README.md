@@ -84,15 +84,25 @@ the widget's default Show camera action opens it.
 
 ## A rotating tile
 
-**Layout > Rotating** turns one tile into a small dashboard: it shows the first camera, then moves to the
-next every **Seconds per camera** (default 10, 3 to 120) and wraps around. The four camera fields are the
-rotation list, so leave the ones you do not want empty; a rotated tile with one camera listed is simply
-that camera's tile.
+**Rotate through the cameras** with the layout on **One camera** turns the tile into a small dashboard: it
+shows the first camera, then moves to the next every **Seconds per camera** (default 10, 3 to 120) and
+wraps around. The four camera fields are the rotation list, so leave the ones you do not want empty; a
+rotating tile with one camera listed is simply that camera's tile. The switch is only offered for the
+one-camera layout, because the two- and four-camera layouts use those fields as cells.
 
-Only the camera on screen is opened. When the tile moves on, the previous stream is closed, so a rotation
-of four cameras costs what a single camera costs. The status overlay, the movement arrows and a press all
-follow the camera on screen: the overlay shows that camera's state and frame age, the arrows move that
-camera, and a press opens that camera in the enlarged window.
+Only the camera on screen is pulled by the deck. When the tile moves on, that stream is closed, so nothing
+is fetched, decoded or pushed for the cameras that are not showing. The plugin's own frame source for the
+camera just left keeps running for up to twenty seconds afterwards, so a quick return does not pay for a
+reconnect.
+
+**Prepare the next camera** (on by default) starts the next camera a few seconds before the swap, so its
+first frame is already waiting and the picture appears at the switch instead of connecting afterwards.
+Turn it off to keep exactly one camera running at a time, at the cost of a short connecting state on each
+swap.
+
+The status overlay, the movement arrows and a press all follow the camera on screen: the overlay shows that
+camera's state and frame age, the arrows move that camera, and a press opens that camera in the enlarged
+window.
 
 A rotating tile is meant for a deck with room for one tile and not a wall. For a whole page of cameras,
 use the [camera wall](#camera-wall) instead.

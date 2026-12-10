@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using IpCamera.Cameras;
 using IpCamera.Streaming;
 using IpCamera.Widgets;
@@ -54,8 +54,8 @@ public sealed class CameraModalSessionTests
 		{
 			camera = "camera-1",
 			camera2 = "camera-2",
-			layout = CameraWidget.LayoutCycle,
-			cycleSeconds = 3,
+			rotate = true,
+			rotateSeconds = 3,
 			controls = true
 		});
 		var camera = Camera();

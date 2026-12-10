@@ -70,14 +70,23 @@
   <data name="Widgets.Camera.Config.LayoutGrid" xml:space="preserve">
     <value>Four cameras</value>
   </data>
-  <data name="Widgets.Camera.Config.LayoutCycle" xml:space="preserve">
-    <value>Rotating</value>
+  <data name="Widgets.Camera.Config.Rotate" xml:space="preserve">
+    <value>Rotate through the cameras</value>
   </data>
-  <data name="Widgets.Camera.Config.CycleSeconds" xml:space="preserve">
+  <data name="Widgets.Camera.Config.RotateDescription" xml:space="preserve">
+    <value>Show one camera at a time and move to the next one on a timer, using Camera 1 to Camera 4 as the rotation list. Leave the fields you do not want empty. Only the camera on screen is pulled, so the others cost nothing while they wait; for a whole page of cameras use the camera wall instead.</value>
+  </data>
+  <data name="Widgets.Camera.Config.RotateSeconds" xml:space="preserve">
     <value>Seconds per camera</value>
   </data>
-  <data name="Widgets.Camera.Config.CycleSecondsDescription" xml:space="preserve">
-    <value>How long a rotating tile shows each camera before moving to the next. Only the camera on screen is opened, so the others cost nothing while they wait.</value>
+  <data name="Widgets.Camera.Config.RotateSecondsDescription" xml:space="preserve">
+    <value>How long the tile shows each camera before moving to the next. 3 to 120 seconds.</value>
+  </data>
+  <data name="Widgets.Camera.Config.Prefetch" xml:space="preserve">
+    <value>Prepare the next camera</value>
+  </data>
+  <data name="Widgets.Camera.Config.PrefetchDescription" xml:space="preserve">
+    <value>Start the next camera a few seconds before the swap, so its picture is already there when the tile moves rather than connecting afterwards. Turn it off to keep only the camera on screen running.</value>
   </data>
   <data name="Widgets.Camera.Config.Camera2" xml:space="preserve">
     <value>Camera 2</value>
@@ -89,10 +98,10 @@
     <value>Camera 4</value>
   </data>
   <data name="Widgets.Camera.Config.Camera2Description" xml:space="preserve">
-    <value>Used by the two-camera, four-camera and rotating layouts.</value>
+    <value>Used by the two-camera and four-camera layouts, and by a rotating tile.</value>
   </data>
   <data name="Widgets.Camera.Config.Camera34Description" xml:space="preserve">
-    <value>Used by the four-camera and rotating layouts.</value>
+    <value>Used by the four-camera layout, and by a rotating tile.</value>
   </data>
   <data name="Widgets.Camera.Config.Overlay" xml:space="preserve">
     <value>Status overlay</value>
