@@ -5,6 +5,8 @@ using MacroDeck.Plugin.Testing.Fakes;
 using MacroDeck.Sdk.VideoStreams;
 using NUnit.Framework;
 using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 using System.Threading.Channels;
 
 namespace IpCamera.Tests;
@@ -129,6 +131,80 @@ public sealed class CameraStreamProviderTests
 			Assert.That(description.Url, Is.EqualTo("http://127.0.0.1:41234/hls/camera-1/index.m3u8"));
 			Assert.That(stream.PrimeCalls, Is.Zero);
 			Assert.That(stream.HlsViewers, Does.Contain("session-1"));
+		});
+	}
+
+	[Test]
+	public async Task An_hls_disabled_camera_uses_mjpeg_even_when_hls_is_offered()
+	{
+		var camera = Camera("camera-1", CameraSourceKind.Rtsp) with { HlsEnabled = false };
+		var stream = new StatefulStream(camera) { AddHlsViewerResult = true };
+		await using var registry = new CameraRegistry(_ => stream);
+		await registry.SetCamerasAsync([camera], CancellationToken.None);
+		await using var provider = Provider(registry);
+
+		var description = await provider.OpenAsync(
+			new VideoStreamOpenRequest("session-1", "camera-1", ["hls", "mjpeg"]),
+			CancellationToken.None);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(description.Transport, Is.EqualTo("mjpeg"));
+			Assert.That(stream.HlsViewers, Is.Empty);
+		});
+	}
+
+	[Test]
+	public async Task An_hls_disabled_camera_refuses_an_hls_only_client()
+	{
+		var camera = Camera("camera-1", CameraSourceKind.Rtsp) with { HlsEnabled = false };
+		var stream = new StatefulStream(camera) { AddHlsViewerResult = true };
+		await using var registry = new CameraRegistry(_ => stream);
+		await registry.SetCamerasAsync([camera], CancellationToken.None);
+		await using var provider = Provider(registry);
+
+		var exception = Assert.ThrowsAsync<VideoStreamException>(() => provider.OpenAsync(
+			new VideoStreamOpenRequest("session-1", "camera-1", ["hls"]),
+			CancellationToken.None));
+
+		Assert.That(exception!.ErrorCode, Is.EqualTo(VideoStreamErrorCode.TransportNotAccepted));
+	}
+
+	[Test]
+	public async Task Opening_a_session_logs_its_transport()
+	{
+		var camera = Camera("camera-1", CameraSourceKind.Rtsp);
+		var stream = new StatefulStream(camera) { AddHlsViewerResult = true };
+		await using var registry = new CameraRegistry(_ => stream);
+		await registry.SetCamerasAsync([camera], CancellationToken.None);
+		var sink = new CapturingSink();
+		using var logger = new LoggerConfiguration()
+			.MinimumLevel.Information()
+			.WriteTo.Sink(sink)
+			.CreateLogger();
+		var endpoint = new StubEndpoint();
+		await using var provider = new CameraStreamProvider(
+			registry,
+			endpoint,
+			endpoint,
+			new FakeVideoStreamProviderContext(),
+			logger);
+
+		await provider.OpenAsync(
+			new VideoStreamOpenRequest("hls-session", camera.Id, ["hls"]),
+			CancellationToken.None);
+		await provider.OpenAsync(
+			new VideoStreamOpenRequest("mjpeg-session", camera.Id, ["mjpeg"]),
+			CancellationToken.None);
+
+		var messages = sink.Events
+			.Select(evt => evt.RenderMessage(System.Globalization.CultureInfo.InvariantCulture))
+			.ToList();
+		Assert.Multiple(() =>
+		{
+			Assert.That(messages, Has.Some.Contains("Opened HLS session for camera"));
+			Assert.That(messages, Has.Some.Contains("Opened MJPEG session for camera"));
+			Assert.That(messages, Has.Some.Contains("Front door"));
 		});
 	}
 
@@ -403,6 +479,16 @@ public sealed class CameraStreamProviderTests
 		public ValueTask DisposeAsync()
 		{
 			return ValueTask.CompletedTask;
+		}
+	}
+
+	private sealed class CapturingSink : ILogEventSink
+	{
+		public List<LogEvent> Events { get; } = [];
+
+		public void Emit(LogEvent logEvent)
+		{
+			Events.Add(logEvent);
 		}
 	}
 

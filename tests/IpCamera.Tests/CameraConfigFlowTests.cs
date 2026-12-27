@@ -119,7 +119,34 @@ public sealed class CameraConfigFlowTests
 				("rtspTransport", "udp")), new StubFlowContext(), CancellationToken.None);
 
 			Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
-			Assert.That(result.Values![CameraSettings.RtspTransportKey], Is.Not.Null);
+			Assert.Multiple(() =>
+			{
+				Assert.That(result.Values![CameraSettings.RtspTransportKey], Is.Not.Null);
+				Assert.That(result.Values[CameraSettings.HlsKey].Value, Is.EqualTo("prefer"));
+			});
+		}
+		finally
+		{
+			File.Delete(executable);
+		}
+	}
+
+	[Test]
+	public async Task The_hls_choice_is_saved_with_the_camera()
+	{
+		var executable = Path.GetTempFileName();
+		try
+		{
+			var flow = CreateFlow(new FfmpegLocator(executable));
+
+			var result = await flow.SubmitAsync("camera", Input(
+				("name", "Garden"),
+				("kind", "rtsp"),
+				("url", "rtsp://192.168.1.30/live/ch00_0"),
+				("hls", "mjpeg")), new StubFlowContext(), CancellationToken.None);
+
+			Assert.That(result.Kind, Is.EqualTo(ConfigFlowResultKind.Complete));
+			Assert.That(result.Values![CameraSettings.HlsKey].Value, Is.EqualTo("mjpeg"));
 		}
 		finally
 		{

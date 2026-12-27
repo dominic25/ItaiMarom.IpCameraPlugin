@@ -146,6 +146,9 @@ Optional settings are in **Advanced configuration**:
   Set it to 0 to keep the camera's native size. Scaling RTSP happens in ffmpeg; scaling snapshots
   happens in the deck client. HLS is a stream copy and keeps the camera's native size.
 - **RTSP transport**: TCP is the safe default. Use UDP only if the camera performs better with it.
+- **HLS**: **Prefer HLS** (default) offers HLS to clients that play it natively and keeps MJPEG as
+  the fallback. Choose **MJPEG only** to turn HLS off for a camera that has trouble with it. The
+  setting is only shown for RTSP cameras.
 - **Picture shape**: Auto, 16:9, 4:3 or 1:1, default Auto. Auto trusts the stream's own display aspect,
   which is right for most cameras. Choose a shape when a camera sends no aspect, or the wrong one, and
   its picture looks stretched; the plugin then scales every frame to the shape you picked. A forced shape
@@ -266,6 +269,8 @@ camera --RTSP--> plugin (ffmpeg HLS remux) --HLS/fMP4--> 127.0.0.1:<random port>
   firewall rule is needed. HLS playlist and segments live in a private temp folder removed when the
   producer stops.
 - Audio is not carried. Macro Deck's video streams play muted.
+- Each opened stream logs the transport it chose at information level (`Opened HLS session` or
+  `Opened MJPEG session`), so the Macro Deck log shows which path a device is using.
 
 ## Security
 

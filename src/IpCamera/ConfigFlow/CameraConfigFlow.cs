@@ -166,6 +166,7 @@ internal sealed class CameraConfigFlow(
 		}
 
 		var transport = ReadString(input, CameraSettings.RtspTransportKey) == "udp" ? "udp" : "tcp";
+		var hls = ReadString(input, CameraSettings.HlsKey) == "mjpeg" ? "mjpeg" : "prefer";
 		var aspect = CameraDefinition.ReadAspect(ReadString(input, CameraSettings.AspectKey));
 
 		if (aspect != CameraAspect.Auto && kind == CameraSourceKind.Snapshot)
@@ -219,7 +220,8 @@ internal sealed class CameraConfigFlow(
 			(int)Math.Round(maxWidth),
 			transport)
 		{
-			Aspect = aspect
+			Aspect = aspect,
+			HlsEnabled = hls != "mjpeg"
 		};
 
 		// An edit with an untouched secret cannot be probed: the flow sees the mask, not the password.
@@ -267,6 +269,7 @@ internal sealed class CameraConfigFlow(
 			[CameraSettings.FpsKey] = ConfigFlowValue.Plain(fps.ToString(CultureInfo.InvariantCulture)),
 			[CameraSettings.MaxWidthKey] = ConfigFlowValue.Plain(maxWidth.ToString(CultureInfo.InvariantCulture)),
 			[CameraSettings.RtspTransportKey] = ConfigFlowValue.Plain(transport),
+			[CameraSettings.HlsKey] = ConfigFlowValue.Plain(hls),
 			[CameraSettings.AspectKey] = ConfigFlowValue.Plain(CameraDefinition.ToWireValue(aspect)),
 			[CameraSettings.ControlKey] = ConfigFlowValue.Plain(control),
 			[CameraSettings.ControlHostKey] = ConfigFlowValue.Plain(controlHost ?? string.Empty)
@@ -433,6 +436,16 @@ internal sealed class CameraConfigFlow(
 					],
 					label: Strings.Setup.RtspTransport(),
 					defaultValue: "tcp")
+					.OnlyWhen(CameraSettings.KindKey, "rtsp"),
+				ActionParameter.Choice(
+					CameraSettings.HlsKey,
+					[
+						new ActionParameterOption { Value = "prefer", Label = Strings.Setup.HlsPrefer() },
+						new ActionParameterOption { Value = "mjpeg", Label = Strings.Setup.HlsMjpeg() }
+					],
+					label: Strings.Setup.Hls(),
+					description: Strings.Setup.HlsDescription(),
+					defaultValue: "prefer")
 					.OnlyWhen(CameraSettings.KindKey, "rtsp"),
 				ActionParameter.Choice(
 					CameraSettings.AspectKey,

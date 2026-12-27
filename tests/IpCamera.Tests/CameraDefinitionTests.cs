@@ -252,4 +252,31 @@ public sealed class CameraDefinitionTests
 		Assert.That(CameraDefinition.HeightForAspect(CameraAspect.FourThree, 640), Is.EqualTo(480));
 		Assert.That(CameraDefinition.HeightForAspect(CameraAspect.OneOne, 640), Is.EqualTo(640));
 	}
+
+	[Test]
+	public void Hls_is_enabled_by_default_and_can_be_turned_off()
+	{
+		CameraDefinition? Read(string? hls)
+		{
+			var pairs = new List<(string Key, string? Value)>
+			{
+				(CameraSettings.KindKey, "rtsp"),
+				(CameraSettings.UrlKey, "rtsp://192.168.1.30/live")
+			};
+			if (hls is not null)
+			{
+				pairs.Add((CameraSettings.HlsKey, hls));
+			}
+
+			return CameraDefinition.TryCreate(_entryId, "Garden", Values([.. pairs]), null, out _);
+		}
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(Read(null)!.HlsEnabled, Is.True, "an older entry without the key keeps HLS on");
+			Assert.That(Read("prefer")!.HlsEnabled, Is.True);
+			Assert.That(Read("mjpeg")!.HlsEnabled, Is.False);
+			Assert.That(Read("something else")!.HlsEnabled, Is.True);
+		});
+	}
 }

@@ -139,9 +139,11 @@ items.
   segments to Macro Deck's relay; the provider picks HLS when the client accepts it and falls back to
   MJPEG otherwise or when HLS cannot start. Each producer stops and cleans its folder 20 seconds after
   the last HLS viewer leaves, reports Reconnecting/Active to its sessions, and shows LIVE in the
-  overlay and health view without a JPEG frame age. Snapshot and MJPEG cameras stay on MJPEG. Covered
-  by provider, server and overlay tests plus an ffmpeg fixture skipped when ffmpeg is missing; a real
-  HLS-capable client and camera still need a manual check.
+  overlay and health view without a JPEG frame age. Snapshot and MJPEG cameras stay on MJPEG. The
+  advanced setup flow offers **HLS** per RTSP camera (Prefer HLS default, MJPEG only) as the persisted
+  `hls` entry key, and every opened session logs `Opened HLS session` or `Opened MJPEG session` with
+  the camera name. Covered by provider, config, server and overlay tests plus an ffmpeg fixture skipped
+  when ffmpeg is missing; a real HLS-capable client and camera still need a manual check.
 
 - [x] **Camera controls with a chosen camera and Xiaomi miIO**
   Move left, Move right, Move up, Move down, Stop and Night vision auto/on/off actions. Every action has

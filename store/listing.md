@@ -25,7 +25,8 @@ camera and pick it in the widget.
 - HTTP snapshot: a URL that returns one JPEG per request, polled at the rate you choose.
 - HTTP MJPEG: a multipart motion JPEG stream, with one upstream connection shared by every viewer.
 - RTSP: converted with ffmpeg on the Macro Deck computer, scaled to the width you choose for MJPEG and
-  remuxed into live HLS for Safari, iPhone, iPad and Android clients.
+  remuxed into live HLS for Safari, iPhone, iPad and Android clients. HLS can be turned off per camera
+  (Prefer HLS is the default; MJPEG only is also available).
 - ONVIF: cameras found with WS-Discovery, with their RTSP or snapshot address resolved through
   WS-Security.
 

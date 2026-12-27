@@ -88,20 +88,27 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 				$"No camera with id '{request.StreamId}' is configured.");
 
 		var stream = _registry.Find(camera.Id);
+		var hlsAttempted = false;
 
-		if (request.AcceptedTransports.Contains(HlsTransport, StringComparer.Ordinal) &&
-			stream is not null &&
-			await stream
+		if (camera.Kind == CameraSourceKind.Rtsp &&
+			camera.HlsEnabled &&
+			request.AcceptedTransports.Contains(HlsTransport, StringComparer.Ordinal) &&
+			stream is not null)
+		{
+			hlsAttempted = true;
+			if (await stream
 				.AddHlsViewerAsync(request.SessionId, _primeTimeout, cancellationToken)
 				.ConfigureAwait(false))
-		{
-			_sessions[request.SessionId] = new Session(camera.Id, IsHls: true);
-			return VideoStreamSessionDescription.Hls(_hlsEndpoint.HlsUrlFor(camera.Id));
+			{
+				_sessions[request.SessionId] = new Session(camera.Id, IsHls: true);
+				_logger.Information("Opened HLS session for camera {Camera}.", camera.Name);
+				return VideoStreamSessionDescription.Hls(_hlsEndpoint.HlsUrlFor(camera.Id));
+			}
 		}
 
 		if (!request.AcceptedTransports.Contains(MjpegTransport, StringComparer.Ordinal))
 		{
-			throw camera.Kind == CameraSourceKind.Rtsp
+			throw hlsAttempted
 				? new VideoStreamException(
 					VideoStreamErrorCode.StreamUnavailable,
 					"The camera did not deliver HLS in time.")
@@ -122,6 +129,7 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 		}
 
 		_sessions[request.SessionId] = new Session(camera.Id, IsHls: false);
+		_logger.Information("Opened MJPEG session for camera {Camera}.", camera.Name);
 
 		return VideoStreamSessionDescription.Mjpeg(_endpoint.UrlFor(camera.Id));
 	}

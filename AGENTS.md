@@ -79,8 +79,9 @@ whether each point holds.
 - The widget's stored data keys `camera`, `camera2` to `camera4`, `fit`, `layout`, `rotate`,
   `rotateSeconds`, `prefetch`, `overlay` and `overlayName` are persisted too; changing them strands
   configured widgets, and every new value of `layout` must stay additive because an existing widget stores
-  one. The camera entry key `aspect` is persisted the same way, and an unreadable value must always fall
-  back to Auto so an older entry still loads.
+  one. The camera entry keys `aspect` and `hls` are persisted the same way: an unreadable `aspect` value
+  must always fall back to Auto, and a missing or unreadable `hls` value must fall back to Prefer HLS
+  (`prefer` on, `mjpeg` off), so an older entry still loads.
 - Camera ids are config entry GUIDs, so a widget keeps pointing at the same camera when its settings
   change.
 
@@ -103,9 +104,12 @@ whether each point holds.
   display aspect with square pixels. Dahua and Amcrest sub streams are anamorphic (640x480 or 704x480
   frames holding a 16:9 picture); dropping the `dar`-based height or the `setsar=1` brings the squeeze
   back.
-- **Transports.** Always serve MJPEG; every Macro Deck client can play it. For RTSP cameras that are
-  watched by a client offering `hls`, offer HLS first and fall back to MJPEG if the HLS producer cannot
-  start; snapshot and MJPEG cameras stay on MJPEG.
+- **Transports.** Always serve MJPEG; every Macro Deck client can play it. For RTSP cameras with
+  `HlsEnabled` (the persisted `hls` setting, default on) that are watched by a client offering `hls`,
+  offer HLS first and fall back to MJPEG if the HLS producer cannot start. With `HlsEnabled` off, an
+  HLS-only client is refused with `TransportNotAccepted`; snapshot and MJPEG cameras stay on MJPEG.
+  Every successful session open logs the chosen transport at information level with the camera name,
+  never credentials or URLs.
 - **HLS is a stream copy.** `FfmpegHlsSource` runs `-c:v copy` into fMP4 segments (`-hls_segment_type
   fmp4`, `-tag:v hvc1`) with `-an` and no scaling filter; H.264 and H.265 both copy. Do not add a
   `-vf` or encoder here; quality settings belong to the MJPEG pipeline. The playlist must name
