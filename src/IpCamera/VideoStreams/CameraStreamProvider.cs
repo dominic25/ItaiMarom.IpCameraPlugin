@@ -14,15 +14,17 @@ namespace IpCamera.VideoStreams;
 /// </summary>
 internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposable
 {
+	private const string HlsTransport = "hls";
 	private const string MjpegTransport = "mjpeg";
 	private static readonly TimeSpan _primeTimeout = TimeSpan.FromSeconds(10);
 
 	private readonly CameraRegistry _registry;
 	private readonly IMjpegEndpoint _endpoint;
+	private readonly IHlsEndpoint _hlsEndpoint;
 	private readonly IVideoStreamProviderContext _context;
 	private readonly ILogger _logger;
 	private readonly CancellationTokenSource _dispose = new();
-	private readonly ConcurrentDictionary<string, string> _sessions = new(StringComparer.Ordinal);
+	private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
 	private readonly Channel<bool> _pendingNotifications = Channel.CreateBounded<bool>(
 		new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
 
@@ -31,11 +33,13 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 	public CameraStreamProvider(
 		CameraRegistry registry,
 		IMjpegEndpoint endpoint,
+		IHlsEndpoint hlsEndpoint,
 		IVideoStreamProviderContext context,
 		ILogger logger)
 	{
 		_registry = registry;
 		_endpoint = endpoint;
+		_hlsEndpoint = hlsEndpoint;
 		_context = context;
 		_logger = logger.ForContext<CameraStreamProvider>();
 	}
@@ -78,19 +82,35 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 	{
 		cancellationToken.ThrowIfCancellationRequested();
 
-		if (!request.AcceptedTransports.Contains(MjpegTransport, StringComparer.Ordinal))
-		{
-			throw new VideoStreamException(
-				VideoStreamErrorCode.TransportNotAccepted,
-				"This provider serves MJPEG only.");
-		}
-
 		var camera = _registry.Cameras.FirstOrDefault(candidate => candidate.Id == request.StreamId)
 			?? throw new VideoStreamException(
 				VideoStreamErrorCode.UnknownStream,
 				$"No camera with id '{request.StreamId}' is configured.");
 
-		if (_registry.Find(camera.Id) is { } stream)
+		var stream = _registry.Find(camera.Id);
+
+		if (request.AcceptedTransports.Contains(HlsTransport, StringComparer.Ordinal) &&
+			stream is not null &&
+			await stream
+				.AddHlsViewerAsync(request.SessionId, _primeTimeout, cancellationToken)
+				.ConfigureAwait(false))
+		{
+			_sessions[request.SessionId] = new Session(camera.Id, IsHls: true);
+			return VideoStreamSessionDescription.Hls(_hlsEndpoint.HlsUrlFor(camera.Id));
+		}
+
+		if (!request.AcceptedTransports.Contains(MjpegTransport, StringComparer.Ordinal))
+		{
+			throw camera.Kind == CameraSourceKind.Rtsp
+				? new VideoStreamException(
+					VideoStreamErrorCode.StreamUnavailable,
+					"The camera did not deliver HLS in time.")
+				: new VideoStreamException(
+					VideoStreamErrorCode.TransportNotAccepted,
+					"This provider serves MJPEG only.");
+		}
+
+		if (stream is not null)
 		{
 			var primed = await stream.PrimeAsync(_primeTimeout, cancellationToken).ConfigureAwait(false);
 			if (!primed)
@@ -101,14 +121,42 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 			}
 		}
 
-		_sessions[request.SessionId] = camera.Id;
+		_sessions[request.SessionId] = new Session(camera.Id, IsHls: false);
 
 		return VideoStreamSessionDescription.Mjpeg(_endpoint.UrlFor(camera.Id));
 	}
 
 	public Task SuspendAsync(string sessionId, CancellationToken cancellationToken)
 	{
+		if (_sessions.TryGetValue(sessionId, out var session) && session.IsHls)
+		{
+			_registry.Find(session.CameraId)?.RemoveHlsViewer(sessionId);
+		}
+
 		return Task.CompletedTask;
+	}
+
+	public async Task<VideoStreamSessionDescription?> ResumeAsync(
+		string sessionId,
+		CancellationToken cancellationToken)
+	{
+		if (!_sessions.TryGetValue(sessionId, out var session) || !session.IsHls)
+		{
+			return null;
+		}
+
+		var stream = _registry.Find(session.CameraId);
+		if (stream is null ||
+			!await stream
+				.AddHlsViewerAsync(sessionId, _primeTimeout, cancellationToken)
+				.ConfigureAwait(false))
+		{
+			throw new VideoStreamException(
+				VideoStreamErrorCode.StreamUnavailable,
+				"The camera did not deliver HLS in time.");
+		}
+
+		return null;
 	}
 
 	public Task CloseAsync(
@@ -116,9 +164,13 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 		VideoStreamSessionReason reason,
 		CancellationToken cancellationToken)
 	{
-		// The relay aborts the HTTP response, which ends the subscription; only the session bookkeeping
-		// is left here.
-		_sessions.TryRemove(sessionId, out _);
+		// The relay aborts the HTTP response, which ends the MJPEG subscription; only the session
+		// bookkeeping is left here. An HLS session also releases its viewer from the remux pipeline.
+		if (_sessions.TryRemove(sessionId, out var session) && session.IsHls)
+		{
+			_registry.Find(session.CameraId)?.RemoveHlsViewer(sessionId);
+		}
+
 		return Task.CompletedTask;
 	}
 
@@ -147,9 +199,9 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 	{
 		_pendingNotifications.Writer.TryWrite(true);
 
-		foreach (var (sessionId, cameraId) in _sessions)
+		foreach (var (sessionId, session) in _sessions)
 		{
-			if (cameraId == stream.Definition.Id)
+			if (session.CameraId == stream.Definition.Id)
 			{
 				_ = ReportSessionStateAsync(sessionId, stream);
 			}
@@ -160,7 +212,9 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 	{
 		try
 		{
-			if (stream.State == VideoStreamState.Connected)
+			var isHls = _sessions.TryGetValue(sessionId, out var session) && session.IsHls;
+
+			if (isHls ? stream.IsHlsLive : stream.State == VideoStreamState.Connected)
 			{
 				await _context.UpdateSessionAsync(
 					sessionId,
@@ -168,7 +222,7 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 					reason: VideoStreamSessionReason.SourceRecovered,
 					cancellationToken: _dispose.Token).ConfigureAwait(false);
 			}
-			else if (stream.HasFailed)
+			else if (isHls ? stream.HlsHasFailed : stream.HasFailed)
 			{
 				await _context.UpdateSessionAsync(
 					sessionId,
@@ -216,6 +270,16 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 	{
 		_registry.StreamChanged -= OnStreamChanged;
 		_pendingNotifications.Writer.TryComplete();
+
+		foreach (var (sessionId, session) in _sessions)
+		{
+			if (session.IsHls)
+			{
+				_registry.Find(session.CameraId)?.RemoveHlsViewer(sessionId);
+			}
+		}
+
+		_sessions.Clear();
 		await _dispose.CancelAsync().ConfigureAwait(false);
 
 		if (_notificationLoop is not null)
@@ -231,4 +295,6 @@ internal sealed class CameraStreamProvider : IVideoStreamProvider, IAsyncDisposa
 
 		_dispose.Dispose();
 	}
+
+	private readonly record struct Session(string CameraId, bool IsHls);
 }

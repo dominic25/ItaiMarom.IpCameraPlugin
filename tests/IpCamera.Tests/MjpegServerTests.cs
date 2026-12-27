@@ -99,6 +99,114 @@ public sealed class MjpegServerTests
 		Assert.That(body, Is.EqualTo("ok"));
 	}
 
+	[Test]
+	public async Task A_live_hls_camera_serves_its_playlist_init_and_segment()
+	{
+		var directory = Path.Combine(Path.GetTempPath(), "ipcam-hls-server-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(directory);
+		try
+		{
+			const string playlist = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\nseg_00000.m4s\n";
+			await File.WriteAllTextAsync(Path.Combine(directory, HlsFiles.PlaylistName), playlist);
+			await File.WriteAllBytesAsync(Path.Combine(directory, HlsFiles.InitName), [1, 2, 3, 4]);
+			await File.WriteAllBytesAsync(Path.Combine(directory, "seg_00000.m4s"), [5, 6, 7, 8, 9]);
+
+			var stream = new TestFrameStream { HlsDirectory = directory };
+			await using var server = new MjpegServer(id => id == "camera-1" ? stream : null, _logger);
+			await server.StartAsync(CancellationToken.None);
+			using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+
+			using var playlistResponse = await http.GetAsync(server.HlsUrlFor("camera-1"));
+			var playlistBody = await playlistResponse.Content.ReadAsStringAsync();
+			using var initResponse = await http.GetAsync(
+				$"http://127.0.0.1:{server.Port}/hls/camera-1/{HlsFiles.InitName}");
+			using var segmentResponse = await http.GetAsync(
+				$"http://127.0.0.1:{server.Port}/hls/camera-1/seg_00000.m4s");
+			var segmentBody = await segmentResponse.Content.ReadAsByteArrayAsync();
+
+			Assert.Multiple(() =>
+			{
+				Assert.That(playlistResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+				Assert.That(playlistResponse.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/vnd.apple.mpegurl"));
+				Assert.That(playlistBody, Is.EqualTo(playlist));
+				Assert.That(initResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+				Assert.That(initResponse.Content.Headers.ContentType?.MediaType, Is.EqualTo("video/mp4"));
+				Assert.That(segmentResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+				Assert.That(segmentResponse.Content.Headers.ContentType?.MediaType, Is.EqualTo("video/iso.segment"));
+				Assert.That(segmentBody, Is.EqualTo(new byte[] { 5, 6, 7, 8, 9 }));
+			});
+		}
+		finally
+		{
+			if (Directory.Exists(directory))
+			{
+				Directory.Delete(directory, recursive: true);
+			}
+		}
+	}
+
+	[Test]
+	public async Task An_hls_head_request_answers_with_headers_only()
+	{
+		var directory = Path.Combine(Path.GetTempPath(), "ipcam-hls-head-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(directory);
+		try
+		{
+			await File.WriteAllTextAsync(
+				Path.Combine(directory, HlsFiles.PlaylistName),
+				"#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\nseg_00000.m4s\n");
+			var stream = new TestFrameStream { HlsDirectory = directory };
+			await using var server = new MjpegServer(id => id == "camera-1" ? stream : null, _logger);
+			await server.StartAsync(CancellationToken.None);
+			using var http = new HttpClient();
+			using var request = new HttpRequestMessage(HttpMethod.Head, server.HlsUrlFor("camera-1"));
+
+			using var response = await http.SendAsync(request);
+
+			Assert.Multiple(() =>
+			{
+				Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+				Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/vnd.apple.mpegurl"));
+				Assert.That(response.Content.Headers.ContentLength, Is.GreaterThan(0));
+			});
+		}
+		finally
+		{
+			if (Directory.Exists(directory))
+			{
+				Directory.Delete(directory, recursive: true);
+			}
+		}
+	}
+
+	[TestCase("missing.m3u8")]
+	[TestCase("other.txt")]
+	[TestCase("..%2F..%2Fsecret.m4s")]
+	[TestCase("seg_abc.m4s")]
+	public async Task An_hls_path_outside_the_allowed_files_is_a_404(string fileName)
+	{
+		var stream = new TestFrameStream { HlsDirectory = Path.GetTempPath() };
+		await using var server = new MjpegServer(id => id == "camera-1" ? stream : null, _logger);
+		await server.StartAsync(CancellationToken.None);
+		using var http = new HttpClient();
+
+		using var response = await http.GetAsync($"http://127.0.0.1:{server.Port}/hls/camera-1/{fileName}");
+
+		Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+	}
+
+	[Test]
+	public async Task An_hls_request_for_a_camera_without_a_live_producer_is_a_404()
+	{
+		await using var server = new MjpegServer(_ => null, _logger);
+		await server.StartAsync(CancellationToken.None);
+		using var http = new HttpClient();
+
+		using var response = await http.GetAsync(server.HlsUrlFor("missing"));
+
+		Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+	}
+
 	private static async Task<byte[]> ReadUntilAsync(HttpResponseMessage response, byte[] needle)
 	{
 		await using var stream = await response.Content.ReadAsStreamAsync();
@@ -161,6 +269,12 @@ public sealed class MjpegServerTests
 
 		public int? Height => 360;
 
+		public bool IsHlsLive => HlsDirectory is not null;
+
+		public bool HlsHasFailed => false;
+
+		public string? HlsDirectory { get; init; }
+
 		public byte[]? CurrentFrame { get; set; }
 
 		public event EventHandler? StateChanged
@@ -201,6 +315,15 @@ public sealed class MjpegServerTests
 		public Task<bool> PrimeAsync(TimeSpan timeout, CancellationToken cancellationToken)
 		{
 			return Task.FromResult(PrimeResult);
+		}
+
+		public Task<bool> AddHlsViewerAsync(string sessionId, TimeSpan timeout, CancellationToken cancellationToken)
+		{
+			return Task.FromResult(false);
+		}
+
+		public void RemoveHlsViewer(string sessionId)
+		{
 		}
 
 		public ValueTask DisposeAsync()

@@ -220,7 +220,7 @@ internal sealed class CameraHealthView
 
 			if (stream?.LastFrameAt is not { } lastFrameAt)
 			{
-				return $"{kind} · {size}";
+				return stream?.IsHlsLive == true ? $"{kind} · HLS" : $"{kind} · {size}";
 			}
 
 			var age = DateTimeOffset.UtcNow - lastFrameAt;

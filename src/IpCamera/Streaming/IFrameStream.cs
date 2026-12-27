@@ -21,6 +21,15 @@ internal interface IFrameStream : IAsyncDisposable
 
 	int? Height { get; }
 
+	/// <summary>Whether an HLS producer is running and its playlist is ready for a client.</summary>
+	bool IsHlsLive { get; }
+
+	/// <summary>Whether the HLS producer failed since it last became ready.</summary>
+	bool HlsHasFailed { get; }
+
+	/// <summary>The directory holding the live HLS playlist and segments, or null when none is ready.</summary>
+	string? HlsDirectory { get; }
+
 	/// <summary>The most recent frame, handed to a new subscriber so its first picture arrives at once.</summary>
 	byte[]? CurrentFrame { get; }
 
@@ -33,6 +42,31 @@ internal interface IFrameStream : IAsyncDisposable
 
 	/// <summary>Starts the source and waits for a first frame, so the first viewer gets a picture at once.</summary>
 	Task<bool> PrimeAsync(TimeSpan timeout, CancellationToken cancellationToken);
+
+	/// <summary>Registers an HLS viewer and waits until the playlist has a segment to play.</summary>
+	Task<bool> AddHlsViewerAsync(string sessionId, TimeSpan timeout, CancellationToken cancellationToken);
+
+	/// <summary>Releases an HLS viewer. The producer stops shortly after the last one leaves.</summary>
+	void RemoveHlsViewer(string sessionId);
+}
+
+/// <summary>One camera's live HLS remux pipeline.</summary>
+internal interface IHlsSource : IAsyncDisposable
+{
+	VideoStreamState State { get; }
+
+	bool HasFailed { get; }
+
+	/// <summary>The directory where ffmpeg writes the playlist, init segment and media segments.</summary>
+	string DirectoryPath { get; }
+
+	event EventHandler? StateChanged;
+
+	Task<bool> AddViewerAsync(string sessionId, TimeSpan timeout, CancellationToken cancellationToken);
+
+	void RemoveViewer(string sessionId);
+
+	Task RestartAsync();
 }
 
 /// <summary>A consumer's view of a stream: a bounded channel that drops its oldest frame rather than

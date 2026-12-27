@@ -24,7 +24,8 @@ camera and pick it in the widget.
 
 - HTTP snapshot: a URL that returns one JPEG per request, polled at the rate you choose.
 - HTTP MJPEG: a multipart motion JPEG stream, with one upstream connection shared by every viewer.
-- RTSP: converted with ffmpeg on the Macro Deck computer and scaled to the width you choose.
+- RTSP: converted with ffmpeg on the Macro Deck computer, scaled to the width you choose for MJPEG and
+  remuxed into live HLS for Safari, iPhone, iPad and Android clients.
 - ONVIF: cameras found with WS-Discovery, with their RTSP or snapshot address resolved through
   WS-Security.
 
@@ -42,8 +43,8 @@ of a tile that never plays.
 - A camera wall that fills a whole folder with one camera or up to four.
 - Fill the cell or fit the whole frame.
 - A label, background, label colour, font and border through Macro Deck's standard appearance settings.
-- A live dot and the age of the last frame, or a reconnecting state when the camera drops out, plus the
-  name of the camera on screen.
+- A live dot and the age of the last frame, or a live HLS state on phones and tablets, or a
+  reconnecting state when the camera drops out, plus the name of the camera on screen.
 - A short press opens the same stream in Macro Deck's modal.
 
 **Move the camera from the deck**
@@ -72,7 +73,8 @@ configuration.
 **Requirements**
 
 - Macro Deck 3.0 or newer.
-- ffmpeg only for RTSP cameras.
+- ffmpeg only for RTSP cameras. HLS is offered when the client plays it natively and MJPEG is used
+  everywhere else, including desktop browsers and the Windows app.
 - The camera must be reachable from the computer running Macro Deck.
 
 **Network and privacy**

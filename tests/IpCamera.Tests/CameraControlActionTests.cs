@@ -392,6 +392,12 @@ public sealed class CameraControlActionTests
 
 		public int? Height => 360;
 
+		public bool IsHlsLive => false;
+
+		public bool HlsHasFailed => false;
+
+		public string? HlsDirectory => null;
+
 		public byte[]? CurrentFrame => null;
 
 		public event EventHandler? StateChanged
@@ -415,6 +421,15 @@ public sealed class CameraControlActionTests
 		public Task<bool> PrimeAsync(TimeSpan timeout, CancellationToken cancellationToken)
 		{
 			return Task.FromResult(true);
+		}
+
+		public Task<bool> AddHlsViewerAsync(string sessionId, TimeSpan timeout, CancellationToken cancellationToken)
+		{
+			return Task.FromResult(false);
+		}
+
+		public void RemoveHlsViewer(string sessionId)
+		{
 		}
 
 		public ValueTask DisposeAsync()

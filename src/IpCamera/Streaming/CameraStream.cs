@@ -21,6 +21,7 @@ internal sealed class CameraStream : IFrameStream, IAsyncDisposable
 	private readonly CameraDefinition _camera;
 	private readonly Func<CameraDefinition, IFrameSource> _sourceFactory;
 	private readonly ILogger _logger;
+	private readonly IHlsSource? _hls;
 	private readonly object _gate = new();
 	private readonly List<Channel<byte[]>> _subscribers = [];
 	private readonly CancellationTokenSource _dispose = new();
@@ -40,11 +41,18 @@ internal sealed class CameraStream : IFrameStream, IAsyncDisposable
 	public CameraStream(
 		CameraDefinition camera,
 		Func<CameraDefinition, IFrameSource> sourceFactory,
-		ILogger logger)
+		ILogger logger,
+		IHlsSource? hls = null)
 	{
 		_camera = camera;
 		_sourceFactory = sourceFactory;
 		_logger = logger.ForContext<CameraStream>().ForContext("Camera", camera.Name);
+		_hls = hls;
+
+		if (_hls is not null)
+		{
+			_hls.StateChanged += OnHlsStateChanged;
+		}
 	}
 
 	public CameraDefinition Definition => _camera;
@@ -53,9 +61,17 @@ internal sealed class CameraStream : IFrameStream, IAsyncDisposable
 	{
 		get
 		{
+			var hls = _hls?.State ?? VideoStreamState.Disconnected;
 			lock (_gate)
 			{
-				return _state;
+				if (_state == VideoStreamState.Connected || hls == VideoStreamState.Connected)
+				{
+					return VideoStreamState.Connected;
+				}
+
+				return _state == VideoStreamState.Connecting || hls == VideoStreamState.Connecting
+					? VideoStreamState.Connecting
+					: VideoStreamState.Disconnected;
 			}
 		}
 	}
@@ -75,12 +91,22 @@ internal sealed class CameraStream : IFrameStream, IAsyncDisposable
 	{
 		get
 		{
+			var hlsState = _hls?.State ?? VideoStreamState.Disconnected;
+			var hlsFailed = _hls?.HasFailed == true;
 			lock (_gate)
 			{
-				return _hasFailed;
+				return (_hasFailed || hlsFailed) &&
+					_state != VideoStreamState.Connected &&
+					hlsState != VideoStreamState.Connected;
 			}
 		}
 	}
+
+	public bool IsHlsLive => _hls?.State == VideoStreamState.Connected;
+
+	public bool HlsHasFailed => _hls?.HasFailed == true;
+
+	public string? HlsDirectory => _hls is { State: VideoStreamState.Connected } hls ? hls.DirectoryPath : null;
 
 	public DateTimeOffset? LastFrameAt
 	{
@@ -141,6 +167,23 @@ internal sealed class CameraStream : IFrameStream, IAsyncDisposable
 		}
 
 		return new FrameSubscription(channel.Reader, () => Unsubscribe(channel));
+	}
+
+	public Task<bool> AddHlsViewerAsync(string sessionId, TimeSpan timeout, CancellationToken cancellationToken)
+	{
+		return _hls is null
+			? Task.FromResult(false)
+			: _hls.AddViewerAsync(sessionId, timeout, cancellationToken);
+	}
+
+	public void RemoveHlsViewer(string sessionId)
+	{
+		_hls?.RemoveViewer(sessionId);
+	}
+
+	private void OnHlsStateChanged(object? sender, EventArgs e)
+	{
+		StateChanged?.Invoke(this, EventArgs.Empty);
 	}
 
 	private void Unsubscribe(Channel<byte[]> channel)
@@ -498,6 +541,11 @@ internal sealed class CameraStream : IFrameStream, IAsyncDisposable
 				}
 			}
 		}
+
+		if (_hls is not null)
+		{
+			await _hls.RestartAsync().ConfigureAwait(false);
+		}
 	}
 
 	public async ValueTask DisposeAsync()
@@ -547,6 +595,13 @@ internal sealed class CameraStream : IFrameStream, IAsyncDisposable
 		}
 
 		run?.Dispose();
+
+		if (_hls is not null)
+		{
+			_hls.StateChanged -= OnHlsStateChanged;
+			await _hls.DisposeAsync().ConfigureAwait(false);
+		}
+
 		_dispose.Dispose();
 	}
 }

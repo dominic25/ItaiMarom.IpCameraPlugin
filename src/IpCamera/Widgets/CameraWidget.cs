@@ -1232,7 +1232,8 @@ internal sealed class CameraOverlay(
 			stream?.State ?? VideoStreamState.Disconnected,
 			stream?.HasFailed ?? false,
 			stream?.LastFrameAt,
-			DateTimeOffset.UtcNow);
+			DateTimeOffset.UtcNow,
+			stream?.IsHlsLive ?? false);
 
 		_text.Set(text);
 		_color.Set(color);
@@ -1317,11 +1318,17 @@ internal sealed class CameraOverlay(
 		VideoStreamState state,
 		bool hasFailed,
 		DateTimeOffset? lastFrameAt,
-		DateTimeOffset now)
+		DateTimeOffset now,
+		bool isHlsLive = false)
 	{
 		if (hasFailed || (state != VideoStreamState.Connected && lastFrameAt is not null))
 		{
 			return (Strings.Widgets.Camera.Overlay.Reconnecting(), PendingColor);
+		}
+
+		if (isHlsLive)
+		{
+			return (Strings.Widgets.Camera.Overlay.Live(), LiveColor);
 		}
 
 		if (state != VideoStreamState.Connected || lastFrameAt is null)

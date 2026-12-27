@@ -155,7 +155,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			_providerQualifiedId = null;
 		}
 
-		var provider = new CameraStreamProvider(_registry, _server, context, _logger);
+		var provider = new CameraStreamProvider(_registry, _server, _server, context, _logger);
 		provider.Start();
 
 		try

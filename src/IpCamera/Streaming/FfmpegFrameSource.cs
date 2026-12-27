@@ -90,11 +90,11 @@ internal sealed class FfmpegFrameSource(FfmpegLocator ffmpeg, CameraDefinition c
 			Kill(process);
 		}
 
-		var reason = Redact(await stderrTail.ReadAsync().ConfigureAwait(false));
+		var reason = Redact(camera, await stderrTail.ReadAsync().ConfigureAwait(false));
 		throw new FrameSourceException($"ffmpeg stopped: {reason}");
 	}
 
-	private string Redact(string message)
+	internal static string Redact(CameraDefinition camera, string message)
 	{
 		if (string.IsNullOrEmpty(camera.Password))
 		{
@@ -173,7 +173,7 @@ internal sealed class FfmpegFrameSource(FfmpegLocator ffmpeg, CameraDefinition c
 		return $"scale=w={width}:h={height},setsar=1";
 	}
 
-	private static string BuildInputUrl(CameraDefinition camera)
+	internal static string BuildInputUrl(CameraDefinition camera)
 	{
 		if (string.IsNullOrEmpty(camera.Username))
 		{

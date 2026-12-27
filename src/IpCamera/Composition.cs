@@ -32,11 +32,22 @@ internal static class Composition
 			services.GetRequiredService<ILogger>()));
 		builder.Services.AddSingleton<IMiioClient>(services => new MiioClient(
 			services.GetRequiredService<ILogger>()));
-		builder.Services.AddSingleton(services => new CameraRegistry(
-			camera => new CameraStream(
+		builder.Services.AddSingleton(services => new CameraRegistry(camera =>
+		{
+			var logger = services.GetRequiredService<ILogger>();
+			IHlsSource? hls = camera.Kind == CameraSourceKind.Rtsp
+				? new FfmpegHlsSource(
+					services.GetRequiredService<FfmpegLocator>(),
+					camera,
+					logger)
+				: null;
+
+			return new CameraStream(
 				camera,
 				services.GetRequiredService<CameraSourceFactory>().Create,
-				services.GetRequiredService<ILogger>())));
+				logger,
+				hls);
+		}));
 		builder.Services.AddSingleton(services => new MjpegServer(
 			cameraId => services.GetRequiredService<CameraRegistry>().Find(cameraId),
 			services.GetRequiredService<ILogger>()));
