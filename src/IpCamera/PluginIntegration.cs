@@ -155,7 +155,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 			_providerQualifiedId = null;
 		}
 
-		var provider = new CameraStreamProvider(_registry, _server, context, _logger);
+		var provider = new CameraStreamProvider(_registry, _server, _server, context, _logger);
 		provider.Start();
 
 		try
@@ -648,6 +648,7 @@ internal sealed class PluginIntegration : IPluginIntegration,
 				[CameraSettings.FpsKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.FpsKey).ConfigureAwait(false),
 				[CameraSettings.MaxWidthKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.MaxWidthKey).ConfigureAwait(false),
 				[CameraSettings.RtspTransportKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.RtspTransportKey).ConfigureAwait(false),
+				[CameraSettings.HlsKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.HlsKey).ConfigureAwait(false),
 				[CameraSettings.AspectKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.AspectKey).ConfigureAwait(false),
 				[CameraSettings.ControlKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.ControlKey).ConfigureAwait(false),
 				[CameraSettings.ControlHostKey] = await ReadStringAsync(context.Config, entry.Id, CameraSettings.ControlHostKey).ConfigureAwait(false)

@@ -29,6 +29,6 @@ ffmpeg afterwards so each image stays under the 1 MB upload limit.
 - The camera pictures are stock photographs served from a local MJPEG test server. No real home,
   street, person or user camera appears in them.
 - The only generated asset in the package is the plugin icon, which the manifest declares.
-- Claims match `README.md`: RTSP needs ffmpeg, the Mi 360 needs go2rtc, and ONVIF discovery is covered
-  by protocol tests.
+- Claims match `README.md`: RTSP needs ffmpeg (MJPEG plus HLS for clients that play it natively), the
+  Mi 360 needs go2rtc, and ONVIF discovery is covered by protocol tests.
 - Recapture the panels after a visible UI change, then rebuild and validate.

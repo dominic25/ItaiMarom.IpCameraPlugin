@@ -316,6 +316,18 @@
   <data name="Setup.TransportUdp" xml:space="preserve">
     <value>UDP</value>
   </data>
+  <data name="Setup.Hls" xml:space="preserve">
+    <value>HLS</value>
+  </data>
+  <data name="Setup.HlsDescription" xml:space="preserve">
+    <value>Offer HLS to clients that play it natively. MJPEG stays available as the fallback. Choose MJPEG only if HLS gives trouble on this camera.</value>
+  </data>
+  <data name="Setup.HlsPrefer" xml:space="preserve">
+    <value>Prefer HLS (default)</value>
+  </data>
+  <data name="Setup.HlsMjpeg" xml:space="preserve">
+    <value>MJPEG only</value>
+  </data>
   <data name="Setup.Control" xml:space="preserve">
     <value>Control</value>
   </data>

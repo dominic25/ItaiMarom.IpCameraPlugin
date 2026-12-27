@@ -131,10 +131,19 @@ items.
 
 ## Future
 
-- [ ] **HLS transport** (issue #4)
-  Serve HLS alongside MJPEG, offering it first on clients that play it natively. Requires an ffmpeg HLS
-  packager, a loopback segment server, cleanup, and the same session lifecycle as the MJPEG relay.
-  Only worth it for smoother playback on iPhones; MJPEG works everywhere.
+- [x] **HLS transport** (issue #4)
+  Serve HLS alongside MJPEG, offering it first on clients that play it natively. Implemented for RTSP
+  cameras: `FfmpegHlsSource` copies the camera's H.264 or H.265 video into fMP4 segments with ffmpeg
+  (`-c:v copy`, no scaling or audio), writing a relative playlist, init segment and two-second
+  segments into a per-camera temp folder. The loopback server serves the playlist and whitelisted
+  segments to Macro Deck's relay; the provider picks HLS when the client accepts it and falls back to
+  MJPEG otherwise or when HLS cannot start. Each producer stops and cleans its folder 20 seconds after
+  the last HLS viewer leaves, reports Reconnecting/Active to its sessions, and shows LIVE in the
+  overlay and health view without a JPEG frame age. Snapshot and MJPEG cameras stay on MJPEG. The
+  advanced setup flow offers **HLS** per RTSP camera (Prefer HLS default, MJPEG only) as the persisted
+  `hls` entry key, and every opened session logs `Opened HLS session` or `Opened MJPEG session` with
+  the camera name. Covered by provider, config, server and overlay tests plus an ffmpeg fixture skipped
+  when ffmpeg is missing; a real HLS-capable client and camera still need a manual check.
 
 - [x] **Camera controls with a chosen camera and Xiaomi miIO**
   Move left, Move right, Move up, Move down, Stop and Night vision auto/on/off actions. Every action has

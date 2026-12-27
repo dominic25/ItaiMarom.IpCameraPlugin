@@ -267,6 +267,20 @@ public sealed class CameraWidgetTests
 	}
 
 	[Test]
+	public void The_overlay_says_live_while_hls_is_live()
+	{
+		var (text, color) = CameraOverlay.Describe(
+			VideoStreamState.Connected,
+			false,
+			null,
+			DateTimeOffset.UtcNow,
+			isHlsLive: true);
+
+		Assert.That(text.Key.Name, Is.EqualTo("Widgets.Camera.Overlay.Live"));
+		Assert.That(color, Is.EqualTo(CameraOverlay.LiveColor));
+	}
+
+	[Test]
 	public void The_overlay_reports_the_age_of_the_last_frame()
 	{
 		var now = DateTimeOffset.UtcNow;
@@ -534,6 +548,12 @@ public sealed class CameraWidgetTests
 
 		public int? Height => 360;
 
+		public bool IsHlsLive => false;
+
+		public bool HlsHasFailed => false;
+
+		public string? HlsDirectory => null;
+
 		public byte[]? CurrentFrame => null;
 
 		public event EventHandler? StateChanged
@@ -557,6 +577,15 @@ public sealed class CameraWidgetTests
 		public Task<bool> PrimeAsync(TimeSpan timeout, CancellationToken cancellationToken)
 		{
 			return Task.FromResult(true);
+		}
+
+		public Task<bool> AddHlsViewerAsync(string sessionId, TimeSpan timeout, CancellationToken cancellationToken)
+		{
+			return Task.FromResult(false);
+		}
+
+		public void RemoveHlsViewer(string sessionId)
+		{
 		}
 
 		public ValueTask DisposeAsync()

@@ -8,7 +8,8 @@ to Macro Deck.
 
 The plugin was built for the Xiaomi Mi 360 1080p camera, and it accepts any camera that offers an HTTP
 snapshot, an MJPEG stream, RTSP or ONVIF. Snapshot and MJPEG cameras need nothing else installed; RTSP
-is converted with ffmpeg.
+is converted with ffmpeg, as MJPEG for every client and as HLS where the official client plays HLS
+natively.
 
 <a href="https://macro-deck.app/store/com.itaimarom.ip-camera">
   <picture>
@@ -131,7 +132,7 @@ use the [camera wall](#camera-wall) instead.
 | --- | --- | --- |
 | HTTP snapshot (JPEG) | A URL that returns one JPEG per request. The plugin polls it at the configured frame rate. | `http://192.168.1.20/snapshot.jpg` |
 | HTTP MJPEG | A `multipart/x-mixed-replace` stream. The plugin reads it once and shares it between viewers. | `http://192.168.1.20/video.mjpg` |
-| RTSP | An RTSP URL. ffmpeg turns it into JPEG frames, scaled to the configured maximum width. | `rtsp://192.168.1.30:554/Streaming/Channels/101` |
+| RTSP | An RTSP URL. ffmpeg turns it into JPEG frames, scaled to the configured maximum width, and remuxes it into HLS for clients that play HLS natively. | `rtsp://192.168.1.30:554/Streaming/Channels/101` |
 
 Optional settings are in **Advanced configuration**:
 
@@ -143,8 +144,11 @@ Optional settings are in **Advanced configuration**:
   camera free for its own recording.
 - **Maximum width**: frames are scaled down to this width before they reach Macro Deck, default 640.
   Set it to 0 to keep the camera's native size. Scaling RTSP happens in ffmpeg; scaling snapshots
-  happens in the deck client.
+  happens in the deck client. HLS is a stream copy and keeps the camera's native size.
 - **RTSP transport**: TCP is the safe default. Use UDP only if the camera performs better with it.
+- **HLS**: **Prefer HLS** (default) offers HLS to clients that play it natively and keeps MJPEG as
+  the fallback. Choose **MJPEG only** to turn HLS off for a camera that has trouble with it. The
+  setting is only shown for RTSP cameras.
 - **Picture shape**: Auto, 16:9, 4:3 or 1:1, default Auto. Auto trusts the stream's own display aspect,
   which is right for most cameras. Choose a shape when a camera sends no aspect, or the wrong one, and
   its picture looks stretched; the plugin then scales every frame to the shape you picked. A forced shape
@@ -239,21 +243,34 @@ channel and its device token, which is stored as a secret and never leaves the c
 ## How the frames flow
 
 ```text
-camera --HTTP/RTSP--> plugin (one producer per camera) --multipart MJPEG--> 127.0.0.1:<random port>
+camera --HTTP/RTSP--> plugin (frame pipeline) --multipart MJPEG--> 127.0.0.1:<random port>
+camera --RTSP--> plugin (ffmpeg HLS remux) --HLS/fMP4--> 127.0.0.1:<random port>
                                                                                  |
                                                                         Macro Deck relay
                                                                                  |
                                                                      deck widget / browser / app
 ```
 
-- One producer runs per camera while at least one client watches it. It stops 20 seconds after the
-  last client leaves, so an idle deck does not keep ffmpeg or the camera busy.
+- One frame producer runs per camera while at least one MJPEG client watches it. It stops 20 seconds
+  after the last client leaves, so an idle deck does not keep ffmpeg or the camera busy.
 - A slow client drops old frames instead of delaying the camera or other clients.
 - When the source stalls, the last frame is repeated every 10 seconds so Macro Deck's relay keeps the
   session open instead of dropping it.
-- The relay listens on `127.0.0.1` only. The camera URL never reaches a client, and no firewall rule is
-  needed.
+- **HLS is offered for RTSP cameras** when the client asks for it. Macro Deck's official clients ask for
+  HLS on Safari, iPhone, iPad and the Android player; desktop browsers and the Windows app use MJPEG.
+  The HLS pipeline is a second ffmpeg process that copies the camera's H.264 or H.265 video into
+  two-second fMP4 segments, with no re-encoding, and stops 20 seconds after the last HLS viewer leaves.
+  It runs in addition to the MJPEG pipeline when both kinds of client watch the same camera at once.
+- HLS keeps the camera's native resolution, frame rate and aspect, so it can use more bandwidth than
+  the scaled MJPEG picture; **Maximum width**, **Frames per second** and **Picture shape** apply to
+  the MJPEG path. HLS adds a few seconds of latency, plays H.265 only where the client supports HEVC,
+  and falls back to MJPEG when a client cannot play it. Snapshot and MJPEG cameras use MJPEG only.
+- The relay listens on `127.0.0.1` only. The camera URL and credentials never reach a client, and no
+  firewall rule is needed. HLS playlist and segments live in a private temp folder removed when the
+  producer stops.
 - Audio is not carried. Macro Deck's video streams play muted.
+- Each opened stream logs the transport it chose at information level (`Opened HLS session` or
+  `Opened MJPEG session`), so the Macro Deck log shows which path a device is using.
 
 ## Security
 
@@ -268,7 +285,10 @@ camera --HTTP/RTSP--> plugin (one producer per camera) --multipart MJPEG--> 127.
 
 ## Limitations
 
-- MJPEG only. Every Macro Deck client can play it; the plugin does not produce HLS.
+- HLS is only produced for RTSP cameras and only offered to clients that play HLS natively: Safari,
+  iPhone, iPad and the Android player. Desktop Chrome, Firefox and the Windows app receive MJPEG.
+  HLS is a fMP4 stream copy, so scaling, frame-rate limiting and forced picture shapes do not apply to
+  it, and H.265 needs a client that supports HEVC. A client that cannot play HLS falls back to MJPEG.
 - The enlarged view is a Macro Deck modal. Its box is fixed by the client at roughly 34rem by 36rem on
   the desktop, and a plugin cannot make it true full screen. The modal carries movement arrows when the
   tile that opened it has them enabled; a Show camera action enables them by default.
@@ -327,7 +347,7 @@ src/IpCamera/
   PluginIntegration.cs        lifecycle, capabilities, camera entries
   Composition.cs              DI wiring
   Cameras/                    camera model, config parsing, per-camera pipelines
-  Streaming/                  JPEG framing, HTTP snapshot/MJPEG sources, ffmpeg, loopback relay
+  Streaming/                  JPEG framing, HTTP snapshot/MJPEG sources, ffmpeg, HLS, loopback server
   VideoStreams/              the video stream provider
   Widgets/                    camera widget view, configuration, UI session adapter
   ConfigFlow/                 the camera setup flow

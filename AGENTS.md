@@ -17,7 +17,7 @@ src/IpCamera/
   macrodeck-build.json       one publish target per declared entrypoint
   PluginIntegration.cs       lifecycle and every capability opt-in
   Cameras/                   camera model, config parsing, per-camera frame pipelines
-  Streaming/                 JPEG framing, snapshot and MJPEG sources, ffmpeg, loopback relay
+  Streaming/                 JPEG framing, snapshot and MJPEG sources, ffmpeg, HLS, loopback server
   VideoStreams/              the video stream provider and its state notifications
   Widgets/                   camera widget view, configuration, UI session adapter
   ConfigFlow/                the camera setup flow
@@ -79,38 +79,57 @@ whether each point holds.
 - The widget's stored data keys `camera`, `camera2` to `camera4`, `fit`, `layout`, `rotate`,
   `rotateSeconds`, `prefetch`, `overlay` and `overlayName` are persisted too; changing them strands
   configured widgets, and every new value of `layout` must stay additive because an existing widget stores
-  one. The camera entry key `aspect` is persisted the same way, and an unreadable value must always fall
-  back to Auto so an older entry still loads.
+  one. The camera entry keys `aspect` and `hls` are persisted the same way: an unreadable `aspect` value
+  must always fall back to Auto, and a missing or unreadable `hls` value must fall back to Prefer HLS
+  (`prefer` on, `mjpeg` off), so an older entry still loads.
 - Camera ids are config entry GUIDs, so a widget keeps pointing at the same camera when its settings
   change.
 
 ## Camera and streaming rules
 
-- **Loopback only.** The MJPEG relay binds `127.0.0.1` on a random port. Never expose it on a LAN
-  interface, and never set the plugin's own listener URL (`UseUrls`, `ASPNETCORE_URLS`, `urls`): the
-  supervisor owns that.
-- The camera password never goes into a log line, an exception message, a widget's stored data or a
-  URL that leaves the process. HTTP credentials are sent as an `Authorization` header. RTSP credentials
-  go into the ffmpeg input URL because RTSP has no separate credential option; that is a documented
-  limitation, not a licence to add more.
+- **Loopback only.** The loopback relay serves MJPEG and HLS and binds `127.0.0.1` on a random port.
+  Never expose it on a LAN interface, and never set the plugin's own listener URL (`UseUrls`,
+  `ASPNETCORE_URLS`, `urls`): the supervisor owns that.
+- The camera password never goes into a log line, an exception message, a widget's stored data, an HLS
+  playlist or a URL that leaves the process. HTTP credentials are sent as an `Authorization` header.
+  RTSP credentials go into the ffmpeg input URL because RTSP has no separate credential option; that
+  is a documented limitation, not a licence to add more.
 - A frame source must stop when its cancellation token fires, and ffmpeg must be killed as a process
-  tree. One producer runs per camera while a client watches; the last client leaving stops it.
+  tree. One frame producer and at most one HLS remux producer run per camera while clients watch; each
+  stops 20 seconds after its last viewer leaves.
 - Frames are dropped for a slow client, never buffered without bound.
 - A source failure is a state, not a crash: set `Disconnected`, log the reason once per episode (not
   once per retry) and retry with backoff.
-- A JPEG carries no pixel aspect ratio, so the ffmpeg pipeline must scale to the stream's own display
-  aspect with square pixels. Dahua and Amcrest sub streams are anamorphic (640x480 or 704x480 frames
-  holding a 16:9 picture); dropping the `dar`-based height or the `setsar=1` brings the squeeze back.
-- Keep MJPEG as the only transport. Every Macro Deck client can play it; HLS would add a second path
-  with no benefit on a deck tile.
+- A JPEG carries no pixel aspect ratio, so the ffmpeg MJPEG pipeline must scale to the stream's own
+  display aspect with square pixels. Dahua and Amcrest sub streams are anamorphic (640x480 or 704x480
+  frames holding a 16:9 picture); dropping the `dar`-based height or the `setsar=1` brings the squeeze
+  back.
+- **Transports.** Always serve MJPEG; every Macro Deck client can play it. For RTSP cameras with
+  `HlsEnabled` (the persisted `hls` setting, default on) that are watched by a client offering `hls`,
+  offer HLS first and fall back to MJPEG if the HLS producer cannot start. With `HlsEnabled` off, an
+  HLS-only client is refused with `TransportNotAccepted`; snapshot and MJPEG cameras stay on MJPEG.
+  Every successful session open logs the chosen transport at information level with the camera name,
+  never credentials or URLs.
+- **HLS is a stream copy.** `FfmpegHlsSource` runs `-c:v copy` into fMP4 segments (`-hls_segment_type
+  fmp4`, `-tag:v hvc1`) with `-an` and no scaling filter; H.264 and H.265 both copy. Do not add a
+  `-vf` or encoder here; quality settings belong to the MJPEG pipeline. The playlist must name
+  `init.mp4` and `seg_NNNNN.m4s` relatively: ffmpeg runs with the segment folder as its working
+  directory, and only `HlsFiles.IsAllowedName` names may be served.
+- The HLS temp folder lives under the OS temp directory, is private to one camera, and is removed when
+  the process stops or the camera is disposed. The loopback server reads playlist and segment files
+  with shared write/delete access and serves only a live producer's directory.
+- HLS sessions are tracked per transport. Producer failure reports `Reconnecting` for HLS sessions and
+  recovery reports `Active`; MJPEG pipeline state must not leak into HLS sessions. Overlay and health
+  views show HLS as LIVE without a JPEG frame age.
 
 ## Lifecycle
 
 `InitializeAsync` runs after the session is established, again after a non-resume reconnect and on
-every config change (after `ShutdownAsync`). The MJPEG server may stay bound across those cycles; the
-video stream provider is created per initialization and disposed in `ShutdownAsync`. Everything else
-must be safe to run repeatedly, and a camera list replacement must keep the pipelines whose settings
-did not change.
+every config change (after `ShutdownAsync`). The loopback server may stay bound across those cycles;
+the video stream provider is created per initialization and disposed in `ShutdownAsync`. HLS producers
+live with their camera stream, so a changed or removed camera stops and cleans its producer, and a
+provider dispose releases every HLS viewer. Everything else must be safe to run repeatedly, and a
+camera list replacement must keep the pipelines whose settings did not change.
 
 Capability order matters: integration `InitializeAsync` reads the entries and starts the relay, then
 the widget type registers, then the video provider registers. Do not assume a provider hook ran before
@@ -163,8 +182,9 @@ macrodeck-plugin inspect --artifact ./artifacts/com.itaimarom.ip-camera-1.5.2.ma
 macrodeck-plugin validate --level publication --artifact ./artifacts/com.itaimarom.ip-camera-1.5.2.macroDeckPlugin
 ```
 
-The tests need no camera and no ffmpeg: the end-to-end test runs a local HTTP snapshot server. Do not
-claim a real camera or a real Macro Deck session was verified unless it was.
+The unit and harness tests need no camera and no ffmpeg: the end-to-end test runs a local HTTP snapshot
+server. The aspect and HLS fixture tests use a local ffmpeg when one is installed and are skipped when
+it is missing. Do not claim a real camera or a real Macro Deck session was verified unless it was.
 
 ## Workflow
 

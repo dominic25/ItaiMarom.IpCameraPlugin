@@ -11,15 +11,23 @@ internal interface IMjpegEndpoint
 	string UrlFor(string cameraId);
 }
 
+/// <summary>Where Macro Deck can fetch a camera's HLS playlist.</summary>
+internal interface IHlsEndpoint
+{
+	string HlsUrlFor(string cameraId);
+}
+
 /// <summary>
 /// A minimal HTTP server on the loopback interface, so the frames are reachable by Macro Deck on this
 /// computer only. It speaks just enough HTTP/1.1 for the relay: one GET per connection, a
-/// <c>multipart/x-mixed-replace</c> response that lasts until the client leaves, and a health reply.
+/// <c>multipart/x-mixed-replace</c> response that lasts until the client leaves, HLS playlists and
+/// segments for cameras with a live producer, and a health reply.
 /// </summary>
 internal sealed class MjpegServer(Func<string, IFrameStream?> resolve, ILogger logger)
-	: IMjpegEndpoint, IAsyncDisposable
+	: IMjpegEndpoint, IHlsEndpoint, IAsyncDisposable
 {
 	private const string CameraPath = "/camera/";
+	private const string HlsPath = "/hls/";
 	private const string Boundary = "frame";
 	private const int MaxHeaderBytes = 16 * 1024;
 
@@ -55,6 +63,11 @@ internal sealed class MjpegServer(Func<string, IFrameStream?> resolve, ILogger l
 	public string UrlFor(string cameraId)
 	{
 		return $"http://127.0.0.1:{Port}{CameraPath}{Uri.EscapeDataString(cameraId)}";
+	}
+
+	public string HlsUrlFor(string cameraId)
+	{
+		return $"http://127.0.0.1:{Port}{HlsPath}{Uri.EscapeDataString(cameraId)}/{HlsFiles.PlaylistName}";
 	}
 
 	private async Task AcceptAsync(CancellationToken cancellationToken)
@@ -157,6 +170,12 @@ internal sealed class MjpegServer(Func<string, IFrameStream?> resolve, ILogger l
 				return;
 			}
 
+			if (path.StartsWith(HlsPath, StringComparison.Ordinal))
+			{
+				await HandleHlsAsync(stream, path, headOnly, cancellationToken).ConfigureAwait(false);
+				return;
+			}
+
 			var cameraId = ParseCameraId(path);
 			var frames = cameraId is null ? null : resolve(cameraId);
 			if (frames is null)
@@ -237,6 +256,80 @@ internal sealed class MjpegServer(Func<string, IFrameStream?> resolve, ILogger l
 
 	private readonly record struct HttpRequest(string Method, string Path);
 
+	private async Task HandleHlsAsync(
+		NetworkStream stream,
+		string path,
+		bool headOnly,
+		CancellationToken cancellationToken)
+	{
+		var target = ParseHlsPath(path);
+		var directory = target is { } parsed ? resolve(parsed.CameraId)?.HlsDirectory : null;
+
+		if (target is not { } file || directory is null)
+		{
+			await WriteStatusAsync(stream, "404 Not Found", cancellationToken).ConfigureAwait(false);
+			return;
+		}
+
+		var bytes = await HlsFiles
+			.TryReadAllBytesAsync(Path.Combine(directory, file.FileName), cancellationToken)
+			.ConfigureAwait(false);
+		if (bytes is null)
+		{
+			await WriteStatusAsync(stream, "404 Not Found", cancellationToken).ConfigureAwait(false);
+			return;
+		}
+
+		var headers =
+			"HTTP/1.1 200 OK\r\n" +
+			$"Content-Type: {HlsFiles.ContentType(file.FileName)}\r\n" +
+			$"Content-Length: {bytes.Length}\r\n" +
+			"Cache-Control: no-store\r\n" +
+			"Connection: close\r\n" +
+			"\r\n";
+
+		await stream.WriteAsync(Encoding.ASCII.GetBytes(headers), cancellationToken).ConfigureAwait(false);
+
+		if (!headOnly)
+		{
+			await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+		}
+
+		await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+	}
+
+	private static HlsTarget? ParseHlsPath(string path)
+	{
+		if (!path.StartsWith(HlsPath, StringComparison.Ordinal))
+		{
+			return null;
+		}
+
+		var rest = path[HlsPath.Length..];
+		var slash = rest.IndexOf('/', StringComparison.Ordinal);
+		if (slash <= 0)
+		{
+			return null;
+		}
+
+		var rawCameraId = rest[..slash];
+		var fileName = rest[(slash + 1)..];
+		if (!HlsFiles.IsAllowedName(fileName))
+		{
+			return null;
+		}
+
+		try
+		{
+			var cameraId = Uri.UnescapeDataString(rawCameraId);
+			return cameraId.Length == 0 ? null : new HlsTarget(cameraId, fileName);
+		}
+		catch (UriFormatException)
+		{
+			return null;
+		}
+	}
+
 	private static string? ParseCameraId(string path)
 	{
 		if (!path.StartsWith(CameraPath, StringComparison.Ordinal))
@@ -259,6 +352,8 @@ internal sealed class MjpegServer(Func<string, IFrameStream?> resolve, ILogger l
 			return null;
 		}
 	}
+
+	private readonly record struct HlsTarget(string CameraId, string FileName);
 
 	private static async Task WriteStreamHeadersAsync(NetworkStream stream, CancellationToken cancellationToken)
 	{

@@ -64,6 +64,9 @@ internal sealed record CameraDefinition(
 	/// <summary>A shape the user forced for a stream that does not describe its own picture.</summary>
 	public CameraAspect Aspect { get; init; } = CameraAspect.Auto;
 
+	/// <summary>Whether an RTSP camera may offer HLS to clients that play it natively.</summary>
+	public bool HlsEnabled { get; init; } = true;
+
 	/// <summary>
 	/// The frame size the setup probe saw. The video stream provider reports it before the first live
 	/// frame so a client can reserve the picture's aspect ratio instead of stretching into the box.
@@ -129,6 +132,7 @@ internal sealed record CameraDefinition(
 			ControlHost = NullIfEmpty(Read(values, CameraSettings.ControlHostKey)),
 			ControlToken = NullIfEmpty(controlToken),
 			Aspect = ReadAspect(Read(values, CameraSettings.AspectKey)),
+			HlsEnabled = Read(values, CameraSettings.HlsKey) != "mjpeg",
 			StreamWidth = ReadDimension(values, CameraSettings.StreamWidthKey),
 			StreamHeight = ReadDimension(values, CameraSettings.StreamHeightKey)
 		};
@@ -265,6 +269,7 @@ internal static class CameraSettings
 	public const string StreamHeightKey = "streamHeight";
 	public const string RtspTransportKey = "rtspTransport";
 	public const string AspectKey = "aspect";
+	public const string HlsKey = "hls";
 	public const string QualityKey = "quality";
 	public const string ControlKey = "control";
 	public const string ControlHostKey = "controlHost";
